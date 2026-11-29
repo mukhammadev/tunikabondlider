@@ -4,7 +4,7 @@ import {
   apiGetProducts, apiCreateProduct, apiUpdateProduct, apiDeleteProduct,
   apiGetPortfolio, apiCreatePortfolio, apiUpdatePortfolio, apiDeletePortfolio,
   apiGetTeam, apiCreateTeamMember, apiUpdateTeamMember, apiDeleteTeamMember,
-  apiGetAdmins, apiRegister, apiDeleteAdmin, apiUpdateAdminPassword, apiUploadFile,
+  apiGetAdmins, apiRegister, apiDeleteAdmin, apiUpdateAdminPassword, apiUploadFile, IMAGE_FILE_ACCEPT,
   apiGetSwatches, apiCreateSwatch, apiUpdateSwatch, apiDeleteSwatch,
   apiGetReviews, apiAddReview, apiDeleteReview,
   apiExportAllData, apiImportData
@@ -424,8 +424,29 @@ export const AdminDashboard = ({
     setProductModalOpen(true);
   };
 
+  const handleAdminImageUpload = async (e, onSuccess) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const res = await apiUploadFile(file);
+      if (res.success && res.url) {
+        onSuccess(res.url);
+      } else {
+        alert(res.error || "Rasm yuklashda xatolik yuz berdi");
+      }
+    } catch (err) {
+      console.error("Image upload error:", err);
+      alert("Rasm yuklashda kutilmagan xatolik yuz berdi");
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
+    }
+  };
+
   const handleSaveProduct = async (e) => {
     e.preventDefault();
+    if (uploadingImage) return;
     const productPayload = {
       name: { uz: productForm.nameUz, ru: productForm.nameUz, en: productForm.nameUz },
       shortDesc: { uz: productForm.descUz, ru: productForm.descUz, en: productForm.descUz },
@@ -770,6 +791,7 @@ export const AdminDashboard = ({
 
   const handleSaveSwatch = async (e) => {
     e.preventDefault();
+    if (uploadingImage) return;
     if (!swatchForm.nameUz) {
       alert("Iltimos, rang yoki tekstura nomini kiriting");
       return;
@@ -3260,27 +3282,9 @@ export const AdminDashboard = ({
                     <span>{uploadingImage ? "Yuklanmoqda..." : "Fayl"}</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept={IMAGE_FILE_ACCEPT}
                       className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          setUploadingImage(true);
-                          try {
-                            const res = await apiUploadFile(file);
-                            if (res.success && res.url) {
-                              setProductForm(prev => ({ ...prev, image: res.url }));
-                            } else {
-                              alert(res.error || "Rasm yuklashda xatolik yuz berdi");
-                            }
-                          } catch (err) {
-                            console.error("Product upload error:", err);
-                          } finally {
-                            setUploadingImage(false);
-                            e.target.value = '';
-                          }
-                        }
-                      }}
+                      onChange={(e) => handleAdminImageUpload(e, (url) => setProductForm(prev => ({ ...prev, image: url })))}
                     />
                   </label>
                 </div>
@@ -3321,9 +3325,14 @@ export const AdminDashboard = ({
 
               <button
                 type="submit"
-                className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-red via-brand-red to-brand-redHover text-white font-bold text-sm shadow-glow-red hover:shadow-glow-red-lg transition-all"
+                disabled={uploadingImage}
+                className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-red via-brand-red to-brand-redHover text-white font-bold text-sm shadow-glow-red hover:shadow-glow-red-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
               >
-                {editingProduct ? "O'zgarishlarni saqlash" : "Mahsulotni qo'shish"}
+                {uploadingImage
+                  ? "Rasm yuklanmoqda..."
+                  : editingProduct
+                    ? "O'zgarishlarni saqlash"
+                    : "Mahsulotni qo'shish"}
               </button>
             </form>
           </div>
@@ -3473,27 +3482,9 @@ export const AdminDashboard = ({
                     <span>{uploadingImage ? "Yuklanmoqda..." : "Fayl"}</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept={IMAGE_FILE_ACCEPT}
                       className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          setUploadingImage(true);
-                          try {
-                            const res = await apiUploadFile(file);
-                            if (res.success && res.url) {
-                              setPortfolioForm(prev => ({ ...prev, image: res.url }));
-                            } else {
-                              alert(res.error || "Rasm yuklashda xatolik yuz berdi");
-                            }
-                          } catch (err) {
-                            console.error("Portfolio upload error:", err);
-                          } finally {
-                            setUploadingImage(false);
-                            e.target.value = '';
-                          }
-                        }
-                      }}
+                      onChange={(e) => handleAdminImageUpload(e, (url) => setPortfolioForm(prev => ({ ...prev, image: url })))}
                     />
                   </label>
                 </div>
@@ -3662,27 +3653,9 @@ export const AdminDashboard = ({
                     <span>{uploadingImage ? "Yuklanmoqda..." : "Fayl"}</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept={IMAGE_FILE_ACCEPT}
                       className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          setUploadingImage(true);
-                          try {
-                            const res = await apiUploadFile(file);
-                            if (res.success && res.url) {
-                              setTeamForm(prev => ({ ...prev, photo: res.url }));
-                            } else {
-                              alert(res.error || "Rasm yuklashda xatolik yuz berdi");
-                            }
-                          } catch (err) {
-                            console.error("Team upload error:", err);
-                          } finally {
-                            setUploadingImage(false);
-                            e.target.value = '';
-                          }
-                        }
-                      }}
+                      onChange={(e) => handleAdminImageUpload(e, (url) => setTeamForm(prev => ({ ...prev, photo: url })))}
                     />
                   </label>
                 </div>
@@ -4001,27 +3974,9 @@ export const AdminDashboard = ({
                     <span>{uploadingImage ? "Yuklanmoqda..." : "Rasm"}</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept={IMAGE_FILE_ACCEPT}
                       className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          setUploadingImage(true);
-                          try {
-                            const res = await apiUploadFile(file);
-                            if (res.success && res.url) {
-                              setSwatchForm(prev => ({ ...prev, image: res.url }));
-                            } else {
-                              alert(res.error || "Rasm yuklashda xatolik yuz berdi");
-                            }
-                          } catch (err) {
-                            console.error("Swatch upload error:", err);
-                          } finally {
-                            setUploadingImage(false);
-                            e.target.value = '';
-                          }
-                        }
-                      }}
+                      onChange={(e) => handleAdminImageUpload(e, (url) => setSwatchForm(prev => ({ ...prev, image: url })))}
                     />
                   </label>
                 </div>
@@ -4095,9 +4050,14 @@ export const AdminDashboard = ({
 
               <button
                 type="submit"
-                className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-red via-brand-red to-brand-redHover text-white font-bold text-sm shadow-glow-red hover:shadow-glow-red-lg transition-all cursor-pointer"
+                disabled={uploadingImage}
+                className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-red via-brand-red to-brand-redHover text-white font-bold text-sm shadow-glow-red hover:shadow-glow-red-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
               >
-                {editingSwatch ? "O'zgarishlarni saqlash" : "Rangni katalogga qo'shish"}
+                {uploadingImage
+                  ? "Rasm yuklanmoqda..."
+                  : editingSwatch
+                    ? "O'zgarishlarni saqlash"
+                    : "Rangni katalogga qo'shish"}
               </button>
             </form>
           </div>

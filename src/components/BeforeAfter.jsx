@@ -4,6 +4,7 @@ import {
   CheckCircle2, ArrowRight, ShieldCheck, Flame, Clock,
   ImagePlus, Loader2, RefreshCcw, X
 } from 'lucide-react';
+import { compressImageFile, IMAGE_FILE_ACCEPT } from '../services/api';
 
 /* ═══════════════════════════════════════════════════════════
    Canvas-based AI Facade Transformation
@@ -97,37 +98,50 @@ const AIFacadeTab = ({ onOpenLeadModal }) => {
   const sourceCanvas = useRef(document.createElement('canvas'));
   const outputCanvas = useRef(document.createElement('canvas'));
 
-  const processImage = useCallback((file) => {
-    if (!file || !file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const src = e.target.result;
-      setUploadedSrc(src);
-      setResultSrc(null);
-      setStatus('processing');
-      setSliderPos(50);
+  const processImage = useCallback(async (file) => {
+    if (!file) return;
+    const looksLikeImage =
+      file.type.startsWith('image/') ||
+      /\.(heic|heif|jpg|jpeg|png|webp|gif|bmp|avif|svg)$/i.test(file.name || '') ||
+      file.type === '';
+    if (!looksLikeImage) return;
 
-      const img = new Image();
-      img.onload = () => {
-        // Limit canvas size for performance
-        const MAX = 900;
-        let cw = img.width, ch = img.height;
-        if (cw > MAX) { ch = Math.round(ch * MAX / cw); cw = MAX; }
-        sourceCanvas.current.width  = cw;
-        sourceCanvas.current.height = ch;
-        const sCtx = sourceCanvas.current.getContext('2d');
-        sCtx.drawImage(img, 0, 0, cw, ch);
+    setResultSrc(null);
+    setStatus('processing');
+    setSliderPos(50);
 
-        // Simulate slight delay for "processing" UX
-        setTimeout(() => {
-          applyTunikabondTransform(sourceCanvas.current, outputCanvas.current);
-          setResultSrc(outputCanvas.current.toDataURL('image/jpeg', 0.92));
-          setStatus('done');
-        }, 1800);
-      };
-      img.src = src;
+    const src = await compressImageFile(file, 900, 900, 0.92);
+    if (!src) {
+      setUploadedSrc(null);
+      setStatus('idle');
+      alert("Rasm formatini o'qib bo'lmadi. Iltimos, JPEG, PNG, WEBP yoki HEIC rasm yuklang.");
+      return;
+    }
+
+    setUploadedSrc(src);
+    const img = new Image();
+    img.onload = () => {
+      // Limit canvas size for performance
+      const MAX = 900;
+      let cw = img.width, ch = img.height;
+      if (cw > MAX) { ch = Math.round(ch * MAX / cw); cw = MAX; }
+      sourceCanvas.current.width = cw;
+      sourceCanvas.current.height = ch;
+      const sCtx = sourceCanvas.current.getContext('2d');
+      sCtx.drawImage(img, 0, 0, cw, ch);
+
+      // Simulate slight delay for "processing" UX
+      setTimeout(() => {
+        applyTunikabondTransform(sourceCanvas.current, outputCanvas.current);
+        setResultSrc(outputCanvas.current.toDataURL('image/jpeg', 0.92));
+        setStatus('done');
+      }, 1800);
     };
-    reader.readAsDataURL(file);
+    img.onerror = () => {
+      setUploadedSrc(null);
+      setStatus('idle');
+    };
+    img.src = src;
   }, []);
 
   const onFilePick = (e) => { processImage(e.target.files[0]); e.target.value = ''; };
@@ -163,7 +177,7 @@ const AIFacadeTab = ({ onOpenLeadModal }) => {
           onDragOver={(e) => e.preventDefault()}
           onDrop={onDrop}
         >
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFilePick} />
+          <input ref={fileRef} type="file" accept={IMAGE_FILE_ACCEPT} className="hidden" onChange={onFilePick} />
           <div className="flex flex-col items-center gap-4">
             <div className="w-16 h-16 rounded-2xl bg-brand-red/10 flex items-center justify-center group-hover:scale-110 transition-transform">
               <ImagePlus className="w-8 h-8 text-brand-red" />
@@ -173,7 +187,7 @@ const AIFacadeTab = ({ onOpenLeadModal }) => {
                 Bino rasmini yuklang
               </p>
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                JPG, PNG, WEBP — 20 MB gacha. Rasmni shu yerga tashlang yoki bosing
+                JPG, PNG, WEBP, HEIC (iPhone) — 20 MB gacha. Rasmni shu yerga tashlang yoki bosing
               </p>
             </div>
             <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-red text-white text-sm font-bold hover:bg-brand-redHover transition-colors">
@@ -188,7 +202,7 @@ const AIFacadeTab = ({ onOpenLeadModal }) => {
       {status === 'processing' && (
         <div className="rounded-3xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-brand-surface/40">
           <div className="relative h-64 sm:h-80">
-            <img src={uploadedSrc} alt="Original" className="w-full h-full object-cover opacity-40" />
+            {uploadedSrc && <img src={uploadedSrc} alt="Original" className="w-full h-full object-cover opacity-40" />}
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/40">
               <div className="w-14 h-14 rounded-2xl bg-brand-red/90 flex items-center justify-center shadow-glow-red">
                 <Loader2 className="w-7 h-7 text-white animate-spin" />

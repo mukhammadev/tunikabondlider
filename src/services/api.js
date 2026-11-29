@@ -603,24 +603,45 @@ export const apiDeleteLead = async (leadId) => {
   return true;
 };
 
-// Helper for client-side image compression (Max 1000px, 85% JPEG)
-export const compressImageFile = (file, maxWidth = 1000, maxHeight = 1000, quality = 0.85) => {
-  return new Promise((resolve) => {
-    if (!file) return resolve(null);
-    if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
-      const reader = new FileReader();
-      reader.onload = (e) => resolve(e.target.result);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(file);
-      return;
-    }
+export const IMAGE_FILE_ACCEPT = 'image/*,.heic,.heif,image/heic,image/heif';
 
+const HEIC_MIME_RE = /heic|heif/i;
+const HEIC_EXT_RE = /\.(heic|heif)$/i;
+const SVG_EXT_RE = /\.svg$/i;
+
+const isHeicFileHint = (file) =>
+  Boolean(file && (HEIC_MIME_RE.test(file.type || '') || HEIC_EXT_RE.test(file.name || '')));
+
+const readBlobAsDataUrl = (blob) =>
+  new Promise((resolve) => {
+    if (!blob) return resolve(null);
     const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        let width = img.width;
-        let height = img.height;
+    reader.onload = (e) => resolve(e.target?.result || null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(blob);
+  });
+
+const drawBlobToJpegDataUrl = (blob, maxWidth = 1000, maxHeight = 1000, quality = 0.85) =>
+  new Promise((resolve) => {
+    if (!blob || typeof document === 'undefined' || typeof URL === 'undefined') {
+      return resolve(null);
+    }
+    const objectUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    const cleanup = () => {
+      try {
+        URL.revokeObjectURL(objectUrl);
+      } catch {}
+    };
+
+    img.onload = () => {
+      try {
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
+        if (!width || !height) {
+          cleanup();
+          return resolve(null);
+        }
 
         if (width > maxWidth || height > maxHeight) {
           if (width > height) {
@@ -636,17 +657,77 @@ export const compressImageFile = (file, maxWidth = 1000, maxHeight = 1000, quali
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          cleanup();
+          return resolve(null);
+        }
         ctx.drawImage(img, 0, 0, width, height);
 
         const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        resolve(dataUrl);
-      };
-      img.onerror = () => resolve(e.target.result);
-      img.src = e.target.result;
+        cleanup();
+        resolve(dataUrl && dataUrl.startsWith('data:image/jpeg') ? dataUrl : null);
+      } catch {
+        cleanup();
+        resolve(null);
+      }
     };
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
+    img.onerror = () => {
+      cleanup();
+      resolve(null);
+    };
+    img.src = objectUrl;
   });
+
+const convertHeicToJpegBlob = async (file, quality = 0.9) => {
+  try {
+    const { isHeic, heicTo } = await import('heic-to/csp');
+    const likelyHeic = isHeicFileHint(file) || (await isHeic(file).catch(() => false));
+    if (!likelyHeic) return null;
+    const jpegBlob = await heicTo({
+      blob: file,
+      type: 'image/jpeg',
+      quality: Math.min(0.95, Math.max(0.75, quality))
+    });
+    return jpegBlob || null;
+  } catch (err) {
+    console.error('HEIC conversion error:', err);
+    return null;
+  }
+};
+
+// Helper for client-side image compression (Max 1000px, 85% JPEG, auto HEIC/HEIF -> JPEG)
+export const compressImageFile = async (file, maxWidth = 1000, maxHeight = 1000, quality = 0.85) => {
+  if (!file) return null;
+
+  if (file.type === 'image/svg+xml' || SVG_EXT_RE.test(file.name || '')) {
+    return await readBlobAsDataUrl(file);
+  }
+
+  if (isHeicFileHint(file)) {
+    const jpegBlob = await convertHeicToJpegBlob(file, Math.max(quality, 0.9));
+    if (jpegBlob) {
+      const compressed = await drawBlobToJpegDataUrl(jpegBlob, maxWidth, maxHeight, quality);
+      if (compressed) return compressed;
+      const fallbackUrl = await readBlobAsDataUrl(jpegBlob);
+      if (fallbackUrl && fallbackUrl.startsWith('data:image/jpeg')) return fallbackUrl;
+    }
+    // Native browser decode fallback (e.g., Safari or misnamed JPEG)
+    return await drawBlobToJpegDataUrl(file, maxWidth, maxHeight, quality);
+  }
+
+  const directCompressed = await drawBlobToJpegDataUrl(file, maxWidth, maxHeight, quality);
+  if (directCompressed) return directCompressed;
+
+  // Fallback for HEIC/HEIF files with generic/empty MIME type or extension
+  const heicBlob = await convertHeicToJpegBlob(file, Math.max(quality, 0.9));
+  if (heicBlob) {
+    const compressed = await drawBlobToJpegDataUrl(heicBlob, maxWidth, maxHeight, quality);
+    if (compressed) return compressed;
+    const fallbackUrl = await readBlobAsDataUrl(heicBlob);
+    if (fallbackUrl && fallbackUrl.startsWith('data:image/jpeg')) return fallbackUrl;
+  }
+
+  return null;
 };
 
 // --- PRODUCTS API ---
@@ -1283,7 +1364,7 @@ export const apiDeleteReview = async (reviewId) => {
 export const apiUploadFile = async (file) => {
   if (!file) return { success: false, error: "Fayl tanlanmadi" };
 
-  // 1. Create client-side optimized Base64 preview instantly
+  // 1. Create client-side optimized JPEG/SVG Base64 preview (auto-converts iPhone HEIC/HEIF)
   let localDataUrl = null;
   try {
     localDataUrl = await compressImageFile(file, 1000, 1000, 0.85);
@@ -1291,23 +1372,22 @@ export const apiUploadFile = async (file) => {
     console.error("Compression error:", e);
   }
 
-  // Fallback to raw FileReader if compression failed
-  if (!localDataUrl) {
-    try {
-      localDataUrl = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = (e) => resolve(e.target?.result || null);
-        reader.onerror = () => resolve(null);
-        reader.readAsDataURL(file);
-      });
-    } catch {}
+  if (localDataUrl && HEIC_MIME_RE.test(localDataUrl.slice(0, 40))) {
+    localDataUrl = null;
   }
 
-  // 2. Only attempt server upload if on localhost / local Flask backend
+  if (!localDataUrl) {
+    return {
+      success: false,
+      error: "Rasm formatini o'qib bo'lmadi. Iltimos, JPEG, PNG, WEBP yoki HEIC rasm yuklang."
+    };
+  }
+
+  // 2. Only attempt server upload if on localhost / local Flask backend (skip raw HEIC)
   const isLocalhost = typeof window !== 'undefined' && 
     (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-  if (isLocalhost) {
+  if (isLocalhost && !isHeicFileHint(file)) {
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -1333,16 +1413,12 @@ export const apiUploadFile = async (file) => {
   }
 
   // 3. Guaranteed instant result (zero network latency, works 100% on Vercel)
-  if (localDataUrl) {
-    return { 
-      success: true, 
-      url: localDataUrl, 
-      filename: file.name,
-      isLocal: true 
-    };
-  }
-
-  return { success: false, error: "Rasmni o'qishda xatolik yuz berdi" };
+  return {
+    success: true,
+    url: localDataUrl,
+    filename: isHeicFileHint(file) ? file.name.replace(HEIC_EXT_RE, '.jpg') : file.name,
+    isLocal: true
+  };
 };
 
 export const apiExportLeadsUrl = () => '/api/leads/export';

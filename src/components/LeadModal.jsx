@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { submitLead } from '../services/telegram';
-import { apiUploadFile } from '../services/api';
+import { apiUploadFile, IMAGE_FILE_ACCEPT } from '../services/api';
 import confetti from 'canvas-confetti';
 import { X, Send, CheckCircle2, ShieldCheck, Ruler, Camera, Image as ImageIcon } from 'lucide-react';
 import { normalizePhoneForSubmit } from '../utils/localize';
@@ -192,20 +192,27 @@ export const LeadModal = ({ isOpen, onClose, initialData, t }) => {
                     <span className="truncate">{photoName ? photoName : (t?.leadModal?.photoUploadPrompt || "Rasmni tanlang yoki suratga oling")}</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept={IMAGE_FILE_ACCEPT}
                       className="hidden"
                       onChange={async (e) => {
-                        const file = e.target.files[0];
-                        if (file) {
-                          setPhotoName(file.name);
-                          setUploadingPhoto(true);
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setPhotoName(file.name);
+                        setUploadingPhoto(true);
+                        try {
                           const res = await apiUploadFile(file);
-                          setUploadingPhoto(false);
-                          if (res.success) {
+                          if (res.success && res.url) {
                             setPhotoUrl(res.url);
                           } else {
+                            setPhotoName(photoUrl ? photoName : '');
                             alert(res.error || t?.leadModal?.uploadError || "Rasm yuklashda xatolik");
                           }
+                        } catch (err) {
+                          setPhotoName(photoUrl ? photoName : '');
+                          alert(t?.leadModal?.uploadError || "Rasm yuklashda xatolik");
+                        } finally {
+                          setUploadingPhoto(false);
+                          e.target.value = '';
                         }
                       }}
                     />
