@@ -55,7 +55,7 @@ export const translations = {
       },
       portfolio: {
         title: "2000+ Bajarilgan Loyihalar",
-        subtitle: "Naveslar, fasadlar, darvozaxonalar va karnizlar bo'yicha tayyor obyektlar fotogalereyasi.",
+        subtitle: "Naveslar, koziryoklar, darvozaxonalar va fasadlar bo'yicha tayyor obyektlar fotogalereyasi.",
         badge: "Tayyor ishlar",
         cta: "Galereyani ko'rish"
       },
@@ -496,7 +496,7 @@ export const translations = {
       },
       portfolio: {
         title: "2000+ Выполненных Проектов",
-        subtitle: "Фотогалерея готовых объектов: навесы, фасады, въездные ворота и карнизы.",
+        subtitle: "Фотогалерея готовых объектов: навесы, козырьки, въездные ворота и фасады.",
         badge: "Готовые объекты",
         cta: "Смотреть галерею"
       },
@@ -937,7 +937,7 @@ export const translations = {
       },
       portfolio: {
         title: "2000+ Completed Projects",
-        subtitle: "Photo gallery of finished canopies, architectural facades, gateway portals, and neoclassical cornices.",
+        subtitle: "Photo gallery of finished canopies, awnings, gateway portals, and architectural facades.",
         badge: "Completed Works",
         cta: "View Gallery"
       },

@@ -91,11 +91,11 @@ export const portfolio = [
   },
   {
     id: "port-cornice-1",
-    category: "cornices",
+    category: "fasad",
     title: {
-      uz: "Neoklassik Karniz va Terassa Shift Dizayni",
-      ru: "Неоклассический карниз и подшивка потолка террасы",
-      en: "Neoclassic Cornice & Terrace Ceiling Soffits"
+      uz: "Neoklassik Fasad va Terassa Bezagi",
+      ru: "Неоклассический фасад и отделка террасы",
+      en: "Neoclassic Facade & Terrace Cladding"
     },
     masterId: "team-asst",
     masterName: "Rustam Karimov",

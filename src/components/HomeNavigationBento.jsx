@@ -31,7 +31,7 @@ export const HomeNavigationBento = ({ t, onNavigate }) => {
     {
       id: 'portfolio',
       title: b.portfolio?.title || "2000+ Bajarilgan Loyihalar",
-      subtitle: b.portfolio?.subtitle || "Naveslar, fasadlar, darvozaxonalar va karnizlar bo'yicha tayyor obyektlar fotogalereyasi.",
+      subtitle: b.portfolio?.subtitle || "Naveslar, koziryoklar, darvozaxonalar va fasadlar bo'yicha tayyor obyektlar fotogalereyasi.",
       badge: b.portfolio?.badge || "Tayyor ishlar",
       badgeColor: "bg-blue-500/10 text-blue-500 border-blue-500/30",
       icon: Compass,

@@ -947,9 +947,9 @@ export const apiCreatePortfolio = async (itemData) => {
   const newItem = { ...itemData, id: itemData.id || ('port-' + Date.now()) };
 
   const descData = typeof newItem.desc === 'object' ? { ...newItem.desc } : {};
-  if (newItem.material) descData.material = newItem.material;
-  if (newItem.area) descData.area = newItem.area;
-  if (newItem.time) descData.time = newItem.time;
+  if (newItem.material !== undefined) descData.material = newItem.material;
+  if (newItem.area !== undefined) descData.area = newItem.area;
+  if (newItem.time !== undefined) descData.time = newItem.time;
   if (newItem.masterName) descData.masterName = newItem.masterName;
   if (newItem.masterPhoto) descData.masterPhoto = newItem.masterPhoto;
   if (newItem.masterRole) descData.masterRole = newItem.masterRole;
@@ -990,9 +990,9 @@ export const apiCreatePortfolio = async (itemData) => {
 export const apiUpdatePortfolio = async (itemId, itemData) => {
   try {
     const descData = typeof itemData.desc === 'object' ? { ...itemData.desc } : {};
-    if (itemData.material) descData.material = itemData.material;
-    if (itemData.area) descData.area = itemData.area;
-    if (itemData.time) descData.time = itemData.time;
+    if (itemData.material !== undefined) descData.material = itemData.material;
+    if (itemData.area !== undefined) descData.area = itemData.area;
+    if (itemData.time !== undefined) descData.time = itemData.time;
     if (itemData.masterName) descData.masterName = itemData.masterName;
     if (itemData.masterPhoto) descData.masterPhoto = itemData.masterPhoto;
     if (itemData.masterRole) descData.masterRole = itemData.masterRole;

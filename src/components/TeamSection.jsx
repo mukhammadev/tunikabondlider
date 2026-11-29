@@ -193,20 +193,17 @@ export const TeamSection = ({
         if (catRaw === 'naves') return 'Навес';
         if (catRaw === 'koziryok') return 'Козырек';
         if (catRaw === 'darvozaxona') return 'Ворота';
-        if (catRaw === 'cornices') return 'Карниз';
         return 'Фасад';
       }
       if (currentLang === 'en') {
         if (catRaw === 'naves') return 'Canopy';
         if (catRaw === 'koziryok') return 'Awning';
         if (catRaw === 'darvozaxona') return 'Gateway';
-        if (catRaw === 'cornices') return 'Cornice';
         return 'Facade';
       }
       if (catRaw === 'naves') return 'Naves';
       if (catRaw === 'koziryok') return 'Koziryok';
       if (catRaw === 'darvozaxona') return 'Darvozaxona';
-      if (catRaw === 'cornices') return 'Karniz';
       return 'Fasad';
     };
 

@@ -24,12 +24,11 @@ export const Portfolio = ({ currentLang, t, items, onSelectMaster }) => {
     if (cat.includes('naves')) return 'naves';
     if (cat.includes('kozir')) return 'koziryok';
     if (cat.includes('darvoza')) return 'darvozaxona';
-    if (cat.includes('fasad') || cat.includes('tunikabond') || cat.includes('alyukabond') || cat.includes('residential') || cat.includes('commercial')) return 'fasad';
-    if (cat.includes('cornice') || cat.includes('karniz') || cat.includes('shift')) return 'cornices';
+    if (cat.includes('fasad') || cat.includes('tunikabond') || cat.includes('alyukabond') || cat.includes('residential') || cat.includes('commercial') || cat.includes('cornice') || cat.includes('karniz') || cat.includes('shift')) return 'fasad';
     return cat || 'naves';
   };
 
-  // Filter items matching structure category (naves, koziryok, darvozaxona, fasad, cornices)
+  // Filter items matching structure category (naves, koziryok, darvozaxona, fasad)
   const filteredItems = activeFilter === 'all'
     ? portfolioToUse
     : portfolioToUse.filter(item => getPortfolioCategory(item) === activeFilter);
@@ -39,8 +38,7 @@ export const Portfolio = ({ currentLang, t, items, onSelectMaster }) => {
     { id: 'naves', label: t.portfolio?.naves || "Naveslar" },
     { id: 'koziryok', label: t.portfolio?.koziryok || "Koziryoklar" },
     { id: 'darvozaxona', label: t.portfolio?.darvozaxona || "Darvozaxonalar" },
-    { id: 'fasad', label: t.portfolio?.fasad || "Fasadlar" },
-    { id: 'cornices', label: t.portfolio?.cornices || "Karniz va Shift" }
+    { id: 'fasad', label: t.portfolio?.fasad || "Fasadlar" }
   ];
 
   const getCategoryCount = (fId) => {
@@ -55,7 +53,6 @@ export const Portfolio = ({ currentLang, t, items, onSelectMaster }) => {
       case 'koziryok': return t.portfolio?.koziryok || 'Koziryok';
       case 'darvozaxona': return t.portfolio?.darvozaxona || 'Darvozaxona';
       case 'fasad': return t.portfolio?.fasad || 'Fasad';
-      case 'cornices': return t.portfolio?.cornices || 'Karniz';
       default: return t.portfolio?.badge || 'Loyiha';
     }
   };
@@ -78,7 +75,7 @@ export const Portfolio = ({ currentLang, t, items, onSelectMaster }) => {
           </p>
         </div>
 
-        {/* Filter Pills (Naves, Koziryok, Darvozaxona, Fasad, Karniz) */}
+        {/* Filter Pills (Naves, Koziryok, Darvozaxona, Fasad) */}
         <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mb-14">
           {filters.map((f) => {
             const count = getCategoryCount(f.id);
@@ -180,10 +177,12 @@ export const Portfolio = ({ currentLang, t, items, onSelectMaster }) => {
                         <Layers className="w-3.5 h-3.5 text-brand-red flex-shrink-0" />
                         <span className="truncate">{loc(item.material)}</span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Clock className="w-3.5 h-3.5 text-brand-red flex-shrink-0" />
-                        <span>{t.portfolio?.durationLabel || "Muddat:"} {loc(item.time)}</span>
-                      </div>
+                      {loc(item.time) && (
+                        <div className="flex items-center gap-2">
+                          <Clock className="w-3.5 h-3.5 text-brand-red flex-shrink-0" />
+                          <span>{t.portfolio?.durationLabel || "Muddat:"} {loc(item.time)}</span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Assigned Master Card Link */}

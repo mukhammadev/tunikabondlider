@@ -90,11 +90,11 @@ export const AdminDashboard = ({
   const [editingPortfolio, setEditingPortfolio] = useState(null);
   const [portfolioForm, setPortfolioForm] = useState({
     titleUz: '',
-    category: 'residential',
+    category: 'naves',
     location: 'Toshkent shahri',
     material: 'Tunikabond 0.45mm',
     area: '250 m²',
-    time: '10 ish kuni',
+    time: '',
     image: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1000&q=80'
   });
 
@@ -501,8 +501,7 @@ export const AdminDashboard = ({
     if (c.includes('naves')) return 'naves';
     if (c.includes('kozir')) return 'koziryok';
     if (c.includes('darvoza')) return 'darvozaxona';
-    if (c.includes('fasad') || c.includes('tunikabond') || c.includes('alyukabond') || c.includes('residential') || c.includes('commercial')) return 'fasad';
-    if (c.includes('cornice') || c.includes('karniz') || c.includes('shift')) return 'cornices';
+    if (c.includes('fasad') || c.includes('tunikabond') || c.includes('alyukabond') || c.includes('residential') || c.includes('commercial') || c.includes('cornice') || c.includes('karniz') || c.includes('shift')) return 'fasad';
     return 'naves';
   };
 
@@ -520,7 +519,7 @@ export const AdminDashboard = ({
       location: 'Toshkent shahri',
       material: 'Tunikabond 0.45mm',
       area: '140 m²',
-      time: '5 ish kuni',
+      time: '',
       image: 'https://images.unsplash.com/photo-1582268611958-ebfd161ef9cf?auto=format&fit=crop&w=1000&q=80'
     });
     setPortfolioModalOpen(true);
@@ -567,7 +566,7 @@ export const AdminDashboard = ({
         location: portfolioForm.location,
         material: portfolioForm.material,
         area: portfolioForm.area,
-        time: portfolioForm.time,
+        time: (portfolioForm.time || '').trim(),
         image: portfolioForm.image
       };
 
@@ -1933,21 +1932,11 @@ export const AdminDashboard = ({
                   { id: 'naves', label: 'Naveslar' },
                   { id: 'koziryok', label: 'Koziryoklar' },
                   { id: 'darvozaxona', label: 'Darvozaxonalar' },
-                  { id: 'fasad', label: 'Fasadlar' },
-                  { id: 'cornices', label: 'Karniz va Shift' }
+                  { id: 'fasad', label: 'Fasadlar' }
                 ].map((f) => {
-                  const getPortCat = (item) => {
-                    const c = String(item?.category || '').toLowerCase().trim();
-                    if (c.includes('naves')) return 'naves';
-                    if (c.includes('kozir')) return 'koziryok';
-                    if (c.includes('darvoza')) return 'darvozaxona';
-                    if (c.includes('fasad') || c.includes('tunikabond') || c.includes('alyukabond') || c.includes('residential') || c.includes('commercial')) return 'fasad';
-                    if (c.includes('cornice') || c.includes('karniz') || c.includes('shift')) return 'cornices';
-                    return c || 'naves';
-                  };
                   const count = f.id === 'all'
                     ? portfolioList.length
-                    : portfolioList.filter(item => getPortCat(item) === f.id).length;
+                    : portfolioList.filter(item => normalizePortfolioCategory(item.category) === f.id).length;
                   const isActive = adminPortfolioCat === f.id;
                   return (
                     <button
@@ -1971,13 +1960,7 @@ export const AdminDashboard = ({
               {(() => {
                 const filteredPortfolio = portfolioList.filter((item) => {
                   if (adminPortfolioCat === 'all') return true;
-                  const c = String(item?.category || '').toLowerCase().trim();
-                  if (adminPortfolioCat === 'naves') return c.includes('naves');
-                  if (adminPortfolioCat === 'koziryok') return c.includes('kozir');
-                  if (adminPortfolioCat === 'darvozaxona') return c.includes('darvoza');
-                  if (adminPortfolioCat === 'fasad') return c.includes('fasad') || c.includes('tunikabond') || c.includes('alyukabond') || c.includes('residential') || c.includes('commercial');
-                  if (adminPortfolioCat === 'cornices') return c.includes('cornice') || c.includes('karniz') || c.includes('shift');
-                  return c === adminPortfolioCat;
+                  return normalizePortfolioCategory(item.category) === adminPortfolioCat;
                 });
 
                 if (filteredPortfolio.length === 0) {
@@ -2035,7 +2018,7 @@ export const AdminDashboard = ({
                           <div className="space-y-1 text-xs text-slate-300 mb-4">
                             <div>📁 Yo'nalish: <strong className="text-brand-red font-bold uppercase">{item.category}</strong></div>
                             <div>🛠 Material: {itemMat}</div>
-                            <div>📐 Hajmi: {itemArea} | ⏱ Muddat: {itemTime}</div>
+                            <div>📐 Hajmi: {itemArea}{itemTime ? ` | ⏱ Muddat: ${itemTime}` : ''}</div>
                             <div className="flex items-center gap-1.5 pt-1 text-slate-200">
                               <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
                               <span>Mas'ul usta: <strong className="text-white">{itemMaster || "Biriktirilmagan"}</strong></span>
@@ -3390,7 +3373,6 @@ export const AdminDashboard = ({
                     <option value="koziryok">Koziryoklar</option>
                     <option value="darvozaxona">Darvozaxonalar</option>
                     <option value="fasad">Fasadlar (Tunikabond & Alyukabond)</option>
-                    <option value="cornices">Karniz va Shift</option>
                   </select>
                 </div>
 
@@ -3437,20 +3419,20 @@ export const AdminDashboard = ({
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
-                    Ishlatilgan material
-                  </label>
-                  <input
-                    type="text"
-                    value={portfolioForm.material}
-                    onChange={(e) => setPortfolioForm({ ...portfolioForm, material: e.target.value })}
-                    placeholder="Tunikabond Dark Walnut"
-                    className="w-full px-4 py-2.5 rounded-xl bg-brand-dark/80 border border-white/15 text-white text-sm focus:outline-none focus:border-brand-red"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
+                  Ishlatilgan material
+                </label>
+                <input
+                  type="text"
+                  value={portfolioForm.material}
+                  onChange={(e) => setPortfolioForm({ ...portfolioForm, material: e.target.value })}
+                  placeholder="Tunikabond Dark Walnut"
+                  className="w-full px-4 py-2.5 rounded-xl bg-brand-dark/80 border border-white/15 text-white text-sm focus:outline-none focus:border-brand-red"
+                />
+              </div>
 
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
                     Hajmi (m²)
@@ -3460,6 +3442,19 @@ export const AdminDashboard = ({
                     value={portfolioForm.area}
                     onChange={(e) => setPortfolioForm({ ...portfolioForm, area: e.target.value })}
                     placeholder="280 m²"
+                    className="w-full px-4 py-2.5 rounded-xl bg-brand-dark/80 border border-white/15 text-white text-sm focus:outline-none focus:border-brand-red"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
+                    Ish muddati (Necha kun)
+                  </label>
+                  <input
+                    type="text"
+                    value={portfolioForm.time}
+                    onChange={(e) => setPortfolioForm({ ...portfolioForm, time: e.target.value })}
+                    placeholder="Masalan: 7 ish kuni"
                     className="w-full px-4 py-2.5 rounded-xl bg-brand-dark/80 border border-white/15 text-white text-sm focus:outline-none focus:border-brand-red"
                   />
                 </div>
