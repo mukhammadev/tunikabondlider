@@ -17,7 +17,7 @@ export const products = [
     warranty: "8 yil",
     badge: "Eng ko'p sotilgan",
     priceRange: "115,000 - 140,000 so'm / m²",
-    image: "https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=800&q=80",
+    image: "/images/products/tunikabond-klassik.jpg",
     specs: {
       uz: [
         { label: "Metall qalinligi", value: "0.40 mm" },
@@ -57,7 +57,7 @@ export const products = [
     warranty: "10 yil",
     badge: "Bestseller",
     priceRange: "135,000 - 165,000 so'm / m²",
-    image: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80",
+    image: "/images/products/tunikabond-wood.jpg",
     specs: {
       uz: [
         { label: "Metall qalinligi", value: "0.45 mm (Yuqori mustahkamlik)" },
@@ -97,7 +97,7 @@ export const products = [
     warranty: "10 yil",
     badge: "Trend 2026",
     priceRange: "120,000 - 150,000 so'm / m²",
-    image: "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=800&q=80",
+    image: "/images/products/tunikabond-soffit.jpg",
     specs: {
       uz: [
         { label: "Metall qalinligi", value: "0.42 mm" },
@@ -137,7 +137,7 @@ export const products = [
     warranty: "10 yil",
     badge: "Ommabop",
     priceRange: "155,000 - 195,000 so'm / m²",
-    image: "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80",
+    image: "/images/products/alyukabond-klassik.jpg",
     specs: {
       uz: [
         { label: "Umumiy qalinlik", value: "3.0 mm" },
@@ -177,7 +177,7 @@ export const products = [
     warranty: "15 yil",
     badge: "Premium Standart",
     priceRange: "235,000 - 310,000 so'm / m²",
-    image: "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=80",
+    image: "/images/products/alyukabond-a2.jpg",
     specs: {
       uz: [
         { label: "Umumiy qalinlik", value: "4.0 mm" },
@@ -217,7 +217,7 @@ export const products = [
     warranty: "10 yil",
     badge: "Dizayn Yechim",
     priceRange: "75,000 - 120,000 so'm / metr",
-    image: "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80",
+    image: "/images/products/karniz-fasad.jpg",
     specs: {
       uz: [
         { label: "Material", value: "Sifatli ruxlangan tunika / alyumin" },
@@ -257,7 +257,7 @@ export const products = [
     warranty: "10 yil",
     badge: "Mustahkam",
     priceRange: "65,000 - 95,000 so'm / metr",
-    image: "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=800&q=80",
+    image: "/images/products/karniz-tarnov.jpg",
     specs: {
       uz: [
         { label: "Metall qalinligi", value: "0.45 - 0.50 mm" },
@@ -297,7 +297,7 @@ export const products = [
     warranty: "15 yil",
     badge: "Mustahkam",
     priceRange: "70,000 - 95,000 so'm / m²",
-    image: "https://images.unsplash.com/photo-1582268611958-ebfd161ef9cf?auto=format&fit=crop&w=800&q=80",
+    image: "/images/products/roof-profnastil.jpg",
     specs: {
       uz: [
         { label: "Profillar", value: "PK-20, PK-35, S-8 devor profili" },
@@ -337,7 +337,7 @@ export const products = [
     warranty: "15 yil",
     badge: "Eng ko'p sotilgan",
     priceRange: "85,000 - 115,000 so'm / m²",
-    image: "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80",
+    image: "/images/products/roof-cherepitsa.jpg",
     specs: {
       uz: [
         { label: "Metall qalinligi", value: "0.45 - 0.50 mm" },
