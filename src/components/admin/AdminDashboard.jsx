@@ -24,7 +24,7 @@ import {
   ShieldCheck, Layers, Eye, Filter, TrendingUp, Sparkles,
   Star, MessageSquareQuote, KeyRound, Lock
 } from 'lucide-react';
-import { getLocalizedField, formatReviewMonthYear } from '../../utils/localize';
+import { getLocalizedField, formatReviewMonthYear, isSyntheticPlaceholderWork } from '../../utils/localize';
 
 export const AdminDashboard = ({ 
   currentUser, 
@@ -584,6 +584,7 @@ export const AdminDashboard = ({
 
   // --- TEAM & MASTERS CRUD ---
   const handleOpenTeamCreate = () => {
+    setUploadingImage(false);
     setEditingTeamMember(null);
     setTeamForm({
       name: '',
@@ -600,6 +601,7 @@ export const AdminDashboard = ({
   };
 
   const handleOpenTeamEdit = (member) => {
+    setUploadingImage(false);
     setEditingTeamMember(member);
     setTeamForm({
       name: getLocalizedField(member.name, 'uz'),
@@ -617,24 +619,20 @@ export const AdminDashboard = ({
 
   const handleSaveTeamMember = async (e) => {
     e.preventDefault();
+    if (uploadingImage) return;
     if (!teamForm.name) {
       alert("Iltimos, usta ismini kiriting");
       return;
     }
 
-    const labelStr = String(teamForm.label || 'Usta');
+    const labelStr = String(teamForm.label || 'Usta').trim();
+    const existingCleanWorks = Array.isArray(editingTeamMember?.works)
+      ? editingTeamMember.works.filter((w) => !isSyntheticPlaceholderWork(w))
+      : [];
     const payload = {
       ...teamForm,
-      works: editingTeamMember?.works || [
-        {
-          id: `w-${Date.now()}-1`,
-          title: `${labelStr} — Namuna Loyihasi`,
-          category: labelStr.includes('Naves') ? 'Naves' : labelStr.includes('Darvoza') ? 'Darvozaxona' : labelStr.includes('Kozir') ? 'Koziryok' : 'Fasad',
-          image: teamForm.photo || 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80',
-          location: 'Toshkent shahri',
-          desc: 'Yuqori sifatli materiallar va 10 yillik kafolat bilan topshirilgan obyekt.'
-        }
-      ]
+      isLeader: labelStr.toLowerCase().includes('boshlig') || labelStr.toUpperCase() === 'CEO',
+      works: existingCleanWorks
     };
 
     if (editingTeamMember) {
@@ -2123,11 +2121,23 @@ export const AdminDashboard = ({
                         {memberRole}
                       </p>
 
-                      <div className="space-y-1 text-xs text-slate-400 mb-4">
-                        <div>🎖 Tajriba: <strong className="text-white">{memberExp}</strong></div>
-                        <div>📞 Tel: <strong className="text-white">{member.phone || "+998 99 533-33-03"}</strong></div>
-                        <div>🛠 Namunaviy ishlar: <strong className="text-brand-red">{member.works?.length || 0} ta</strong></div>
-                      </div>
+                      {(() => {
+                        const cleanDirectWorks = (Array.isArray(member.works) ? member.works : []).filter(w => !isSyntheticPlaceholderWork(w));
+                        const linkedPortfolioCount = portfolioList.filter(p =>
+                          String(p.masterId || '') === String(member.id) ||
+                          (memberName && getLocalizedField(p.masterName, 'uz').toLowerCase().trim() === memberName.toLowerCase().trim())
+                        ).length;
+                        const totalWorks = linkedPortfolioCount + cleanDirectWorks.filter(dw =>
+                          !portfolioList.some(p => String(p.id) === String(dw.id))
+                        ).length;
+                        return (
+                          <div className="space-y-1 text-xs text-slate-400 mb-4">
+                            <div>🎖 Tajriba: <strong className="text-white">{memberExp}</strong></div>
+                            <div>📞 Tel: <strong className="text-white">{member.phone || "+998 99 533-33-03"}</strong></div>
+                            <div>🛠 Namunaviy ishlar: <strong className="text-brand-red">{totalWorks} ta</strong></div>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div className="flex items-center gap-2 pt-2 border-t border-white/10">
@@ -3704,9 +3714,14 @@ export const AdminDashboard = ({
 
               <button
                 type="submit"
-                className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-red via-brand-red to-brand-redHover text-white font-bold text-sm shadow-glow-red hover:shadow-glow-red-lg transition-all"
+                disabled={uploadingImage}
+                className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-red via-brand-red to-brand-redHover text-white font-bold text-sm shadow-glow-red hover:shadow-glow-red-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
               >
-                {editingTeamMember ? "O'zgarishlarni saqlash" : "Ustani qo'shish"}
+                {uploadingImage
+                  ? "Rasm yuklanmoqda..."
+                  : editingTeamMember
+                    ? "O'zgarishlarni saqlash"
+                    : "Ustani qo'shish"}
               </button>
             </form>
           </div>

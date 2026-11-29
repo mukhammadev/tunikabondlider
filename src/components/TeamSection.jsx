@@ -5,7 +5,7 @@ import {
   Phone, Send, Sparkles, X, MapPin, Briefcase, Eye, 
   ShieldCheck, Hammer, Layers, Compass, ArrowRight
 } from 'lucide-react';
-import { getLocalizedField, localizeSpecText, localizePersonName, formatWorksCount } from '../utils/localize';
+import { getLocalizedField, localizeSpecText, localizePersonName, formatWorksCount, isSyntheticPlaceholderWork } from '../utils/localize';
 
 export const TeamSection = ({ 
   t, 
@@ -210,8 +210,13 @@ export const TeamSection = ({
       return 'Fasad';
     };
 
+    const masterNameLower = getLocalizedField(master.name, 'uz').toLowerCase().trim();
     const catalogWorks = (portfolioList || [])
-      .filter((p) => p.masterId === master.id || p.masterName?.toLowerCase() === master.name?.toLowerCase())
+      .filter((p) => {
+        if (String(p.masterId || '') === String(master.id)) return true;
+        const pMasterLower = getLocalizedField(p.masterName, 'uz').toLowerCase().trim();
+        return Boolean(masterNameLower && pMasterLower && pMasterLower === masterNameLower);
+      })
       .map((p) => {
         const title = getLocalizedField(p.title, currentLang);
         const cat = getLocalizedCat(p.category);
@@ -221,11 +226,13 @@ export const TeamSection = ({
           category: cat,
           image: p.image,
           location: p.location,
-          desc: `${p.material || 'Tunikabond'} • ${p.area ? `${p.area}` : ''}`
+          desc: `${p.material || 'Tunikabond'}${p.area ? ` • ${p.area}` : ''}`
         };
       });
 
-    const directWorks = master.works || [];
+    const directWorks = (Array.isArray(master.works) ? master.works : []).filter(
+      (w) => !isSyntheticPlaceholderWork(w)
+    );
     const combined = [
       ...catalogWorks,
       ...directWorks.filter((dw) => !catalogWorks.some((cw) => cw.id === dw.id || cw.title === dw.title))

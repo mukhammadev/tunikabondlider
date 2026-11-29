@@ -181,6 +181,15 @@ export const formatReviewMonthYear = (dateInput = new Date(), currentLang = 'uz'
   return `${year}-yil, ${monthName}`;
 };
 
+export const isSyntheticPlaceholderWork = (work) => {
+  if (!work || typeof work !== 'object') return false;
+  return (
+    typeof work.title === 'string' &&
+    work.title.endsWith('— Namuna Loyihasi') &&
+    work.desc === 'Yuqori sifatli materiallar va 10 yillik kafolat bilan topshirilgan obyekt.'
+  );
+};
+
 export const normalizePhoneForSubmit = (rawPhone) => {
   const digits = String(rawPhone || '').replace(/\D/g, '');
   if (digits.length === 9) {
