@@ -66,7 +66,8 @@ export const AdminDashboard = ({
     texture: "Yog'och teksturasi (Bo'rtma)",
     finish: 'Mat / Strukturaviy',
     coating: 'PVDF 3-qavat',
-    application: "Hovli uylari, karnizlar, darvoza atrofi"
+    application: "Hovli uylari, karnizlar, darvoza atrofi",
+    isBestSeller: false
   });
 
   // Modals for CRUD
@@ -740,7 +741,8 @@ export const AdminDashboard = ({
       texture: "Yog'och teksturasi (Bo'rtma)",
       finish: 'Mat / Strukturaviy',
       coating: 'PVDF 3-qavat',
-      application: "Hovli uylari, karnizlar, darvoza atrofi"
+      application: "Hovli uylari, karnizlar, darvoza atrofi",
+      isBestSeller: false
     });
     setSwatchModalOpen(true);
   };
@@ -760,7 +762,8 @@ export const AdminDashboard = ({
       texture: getLocalizedField(swatch.texture, 'uz'),
       finish: getLocalizedField(swatch.finish, 'uz', 'Mat'),
       coating: getLocalizedField(swatch.coating, 'uz', 'PVDF 3-qavat'),
-      application: getLocalizedField(swatch.application, 'uz')
+      application: getLocalizedField(swatch.application, 'uz'),
+      isBestSeller: Boolean(swatch.isBestSeller)
     });
     setSwatchModalOpen(true);
   };
@@ -795,7 +798,8 @@ export const AdminDashboard = ({
       texture: swatchForm.texture,
       finish: swatchForm.finish,
       coating: swatchForm.coating,
-      application: swatchForm.application
+      application: swatchForm.application,
+      isBestSeller: Boolean(swatchForm.isBestSeller)
     };
 
     if (editingSwatch) {
@@ -2273,6 +2277,11 @@ export const AdminDashboard = ({
                               <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-brand-red/90 text-white text-[9px] font-bold uppercase tracking-wider">
                                 {swatch.category === 'wood' ? "Yog'och" : swatch.category === 'metallic' ? "Metallik" : swatch.category === 'ral' ? "RAL" : "Maxsus"}
                               </span>
+                              {swatch.isBestSeller && (
+                                <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-brand-red text-white text-[10px] font-black shadow">
+                                  🔥 Eng ko'p sotilgan
+                                </span>
+                              )}
                             </div>
 
                             <h3 className="font-display font-bold text-sm sm:text-base text-white mb-1 group-hover:text-brand-red transition-colors">
@@ -4070,6 +4079,19 @@ export const AdminDashboard = ({
                   className="w-full px-4 py-2.5 rounded-xl bg-brand-dark/80 border border-white/15 text-white text-sm focus:outline-none focus:border-brand-red"
                 />
               </div>
+
+              <label className="flex items-center gap-3 p-3 rounded-xl bg-brand-red/10 border border-brand-red/30 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={Boolean(swatchForm.isBestSeller)}
+                  onChange={(e) => setSwatchForm({ ...swatchForm, isBestSeller: e.target.checked })}
+                  className="w-4 h-4 accent-brand-red rounded cursor-pointer"
+                />
+                <div>
+                  <span className="text-xs font-bold text-white block">🔥 Eng ko'p sotilgan (Tavsiya etiladi)</span>
+                  <span className="text-[11px] text-slate-400 block">Saytdagi ranglar ro'yxatida birinchi o'rinda ko'rinadi</span>
+                </div>
+              </label>
 
               <button
                 type="submit"

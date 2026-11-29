@@ -133,9 +133,10 @@ export const swatches = [
   {
     id: "met-anthracite",
     category: "metallic",
+    isBestSeller: true,
     name: {
-      uz: "Antratsit Metallik (Sparkle)",
-      ru: "Антрацит Металлик (Sparkle)",
+      uz: "Antratsit Metallik (To'q Sparkle)",
+      ru: "Антрацит Металлик (Тёмный Sparkle)",
       en: "Sparkling Anthracite Metallic"
     },
     code: "MET-7021",
@@ -263,6 +264,7 @@ export const swatches = [
   {
     id: "ral-graphite",
     category: "ral",
+    isBestSeller: true,
     name: {
       uz: "Mokriy Asfalt / To'q Grafit",
       ru: "Мокрый Асфальт / Тёмный Графит",
@@ -327,6 +329,7 @@ export const swatches = [
   {
     id: "ral-chocolate",
     category: "ral",
+    isBestSeller: true,
     name: {
       uz: "Shokolad Jigarrang (Chocolate Brown)",
       ru: "Шоколадный Коричневый (Chocolate)",
@@ -359,6 +362,7 @@ export const swatches = [
   {
     id: "ral-black",
     category: "ral",
+    isBestSeller: true,
     name: {
       uz: "Mat Qora (Jet Black)",
       ru: "Чёрный Матовый (Jet Black)",
@@ -391,6 +395,7 @@ export const swatches = [
   {
     id: "ral-white",
     category: "ral",
+    isBestSeller: true,
     name: {
       uz: "Sof Oq (Signal White)",
       ru: "Сигнальный Белый (Signal White)",
@@ -423,10 +428,11 @@ export const swatches = [
   {
     id: "ral-ivory",
     category: "ral",
+    isBestSeller: true,
     name: {
-      uz: "Krem / Fil Suyagi (Light Ivory)",
-      ru: "Слоновая Кость / Бежевый (Ivory)",
-      en: "Light Ivory Cream"
+      uz: "Qaymoq Rang / Fil Suyagi (Light Ivory)",
+      ru: "Молочный / Слоновая Кость (Ivory)",
+      en: "Cream Ivory (Light Ivory)"
     },
     code: "RAL 1015",
     colorHex: "#E6D2B5",

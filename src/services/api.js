@@ -1416,6 +1416,15 @@ export const apiUpdateCalcSettings = async (settings) => {
   return { success: true, settings };
 };
 
+const withBestSellerFinish = (finishVal, isBestSeller) => {
+  const parsed = parseMaybeJson(finishVal);
+  if (typeof parsed === 'object' && parsed !== null) {
+    return { ...parsed, bestSeller: Boolean(isBestSeller) };
+  }
+  const text = String(finishVal || '');
+  return { uz: text, ru: text, en: text, bestSeller: Boolean(isBestSeller) };
+};
+
 // --- SWATCHES (RANGLAR VA TEKSTURALAR) API ---
 export const apiGetSwatches = async () => {
   // 1. Fetch from Supabase swatches table (single source of truth)
@@ -1425,16 +1434,25 @@ export const apiGetSwatches = async () => {
       .select('*')
       .order('created_at', { ascending: true });
     if (!error && Array.isArray(data)) {
-      const formatted = data.map(s => ({
-        ...s,
-        name: parseMaybeJson(s.name),
-        texture: parseMaybeJson(s.texture),
-        finish: parseMaybeJson(s.finish),
-        coating: parseMaybeJson(s.coating),
-        application: parseMaybeJson(s.application),
-        colorHex: s.color_hex || s.colorHex,
-        bgGradient: s.bg_gradient || s.bgGradient
-      }));
+      const formatted = data.map(s => {
+        const parsedFinish = parseMaybeJson(s.finish);
+        const parsedName = parseMaybeJson(s.name);
+        return {
+          ...s,
+          name: parsedName,
+          texture: parseMaybeJson(s.texture),
+          finish: parsedFinish,
+          coating: parseMaybeJson(s.coating),
+          application: parseMaybeJson(s.application),
+          isBestSeller: Boolean(
+            (typeof parsedFinish === 'object' && parsedFinish?.bestSeller) ||
+            (typeof parsedName === 'object' && parsedName?.bestSeller) ||
+            s.isBestSeller
+          ),
+          colorHex: s.color_hex || s.colorHex,
+          bgGradient: s.bg_gradient || s.bgGradient
+        };
+      });
       safeStorage.set(STORAGE_SWATCHES_KEY, formatted);
       return formatted;
     }
@@ -1462,8 +1480,11 @@ export const apiGetSwatches = async () => {
 };
 
 export const apiCreateSwatch = async (swatchData) => {
+  const finishPayload = withBestSellerFinish(swatchData.finish, swatchData.isBestSeller);
   const newSwatch = {
     ...swatchData,
+    finish: finishPayload,
+    isBestSeller: Boolean(swatchData.isBestSeller),
     id: swatchData.id || `swatch-${Date.now()}`
   };
 
@@ -1478,7 +1499,7 @@ export const apiCreateSwatch = async (swatchData) => {
       bg_gradient: newSwatch.bgGradient || newSwatch.bg_gradient || '',
       image: newSwatch.image || '',
       texture: newSwatch.texture || '',
-      finish: newSwatch.finish || '',
+      finish: finishPayload,
       coating: newSwatch.coating || '',
       application: newSwatch.application || ''
     });
@@ -1518,7 +1539,9 @@ export const apiUpdateSwatch = async (swatchId, swatchData) => {
     }
     if (swatchData.image !== undefined) supaPayload.image = swatchData.image;
     if (swatchData.texture !== undefined) supaPayload.texture = swatchData.texture;
-    if (swatchData.finish !== undefined) supaPayload.finish = swatchData.finish;
+    if (swatchData.finish !== undefined || swatchData.isBestSeller !== undefined) {
+      supaPayload.finish = withBestSellerFinish(swatchData.finish || '', swatchData.isBestSeller);
+    }
     if (swatchData.coating !== undefined) supaPayload.coating = swatchData.coating;
     if (swatchData.application !== undefined) supaPayload.application = swatchData.application;
 

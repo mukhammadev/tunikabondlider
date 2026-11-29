@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { swatches } from '../data/swatches';
-import { Palette, X, ArrowRight } from 'lucide-react';
+import { Palette, X, ArrowRight, Flame } from 'lucide-react';
 import { getLocalizedField as resolveLocalizedField } from '../utils/localize';
 
 export const ColorSwatches = ({ currentLang, t, onOpenLeadModalWithSwatch, swatchesList = [] }) => {
@@ -19,15 +19,30 @@ export const ColorSwatches = ({ currentLang, t, onOpenLeadModalWithSwatch, swatc
 
   const allSwatches = Array.isArray(swatchesList) ? swatchesList : swatches;
 
-  const filteredSwatches = activeCategory === 'all'
+  const rawFiltered = activeCategory === 'all'
     ? allSwatches
+    : activeCategory === 'bestseller'
+    ? allSwatches.filter(item => item.isBestSeller)
     : allSwatches.filter(item => item.category === activeCategory);
+
+  const BEST_SELLER_PRIORITY = ['ral-ivory', 'ral-white', 'ral-graphite', 'ral-black', 'ral-chocolate', 'met-anthracite'];
+  const filteredSwatches = [...rawFiltered].sort((a, b) => {
+    const bestDiff = Number(Boolean(b.isBestSeller)) - Number(Boolean(a.isBestSeller));
+    if (bestDiff !== 0) return bestDiff;
+    const idxA = BEST_SELLER_PRIORITY.indexOf(a.id);
+    const idxB = BEST_SELLER_PRIORITY.indexOf(b.id);
+    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+    if (idxA !== -1) return -1;
+    if (idxB !== -1) return 1;
+    return 0;
+  });
 
   const getSwatchName = (item) => resolveLocalizedField(item?.name, currentLang);
   const getLocalizedField = (field) => resolveLocalizedField(field, currentLang);
 
   const categories = [
     { id: 'all', label: t.swatches.all },
+    { id: 'bestseller', label: t.swatches?.bestSellerTab || "Eng ko'p sotilgan" },
     { id: 'wood', label: t.swatches.wood },
     { id: 'metallic', label: t.swatches.metallic },
     { id: 'ral', label: t.swatches.ral },
@@ -90,7 +105,9 @@ export const ColorSwatches = ({ currentLang, t, onOpenLeadModalWithSwatch, swatc
                 <div
                   key={item.id}
                   onClick={() => setSelectedSwatch(item)}
-                  className="glass-card rounded-2xl p-4 cursor-pointer group hover:scale-[1.03] transition-all flex flex-col justify-between hover:border-brand-red/50"
+                  className={`glass-card rounded-2xl p-4 cursor-pointer group hover:scale-[1.03] transition-all flex flex-col justify-between hover:border-brand-red/50 ${
+                    item.isBestSeller ? 'border-brand-red/35 dark:border-brand-red/40' : ''
+                  }`}
                 >
                   <div>
                     {/* Swatch Sample Box */}
@@ -102,6 +119,12 @@ export const ColorSwatches = ({ currentLang, t, onOpenLeadModalWithSwatch, swatc
                           : (item.bgGradient || item.colorHex || '#444')
                       }}
                     >
+                      {item.isBestSeller && (
+                        <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-brand-red text-white text-[10px] font-black tracking-wide shadow-md flex items-center gap-1">
+                          <Flame className="w-3 h-3 fill-white/30 shrink-0" />
+                          <span>{t.swatches?.bestSellerBadge || "Eng ko'p sotilgan"}</span>
+                        </div>
+                      )}
                       <div className="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-slate-900/85 backdrop-blur-md text-[10px] font-bold text-white tracking-wider border border-white/20 shadow-sm">
                         {item.code}
                       </div>
@@ -152,7 +175,7 @@ export const ColorSwatches = ({ currentLang, t, onOpenLeadModalWithSwatch, swatc
 
             {/* Modal swatch header */}
             <div 
-              className="w-full h-44 rounded-2xl mb-6 relative overflow-hidden shadow-inner border border-slate-200 dark:border-white/20 flex items-end p-4"
+              className="w-full h-44 rounded-2xl mb-6 relative overflow-hidden shadow-inner border border-slate-200 dark:border-white/20 flex items-end justify-between gap-2 p-4"
               style={{ 
                 background: selectedSwatch.image 
                   ? `url(${selectedSwatch.image}) center/cover no-repeat` 
@@ -162,6 +185,12 @@ export const ColorSwatches = ({ currentLang, t, onOpenLeadModalWithSwatch, swatc
               <div className="px-3 py-1 rounded-lg bg-slate-900/85 backdrop-blur-md text-xs font-bold text-white border border-white/20 shadow-sm">
                 {selectedSwatch.code}
               </div>
+              {selectedSwatch.isBestSeller && (
+                <div className="px-3 py-1 rounded-lg bg-brand-red text-white text-xs font-black shadow-md flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5 fill-white/30 shrink-0" />
+                  <span>{t.swatches?.bestSellerBadge || "Eng ko'p sotilgan"}</span>
+                </div>
+              )}
             </div>
 
             <h3 className="font-display font-extrabold text-2xl text-slate-900 dark:text-white mb-2">
