@@ -95,7 +95,7 @@ export const ColorSwatches = ({ currentLang, t, onOpenLeadModalWithSwatch, swatc
                   <div>
                     {/* Swatch Sample Box */}
                     <div 
-                      className="w-full h-32 sm:h-36 rounded-xl shadow-inner mb-4 relative overflow-hidden border border-white/20 transition-transform group-hover:shadow-glow-red"
+                      className="w-full h-32 sm:h-36 rounded-xl shadow-inner mb-4 relative overflow-hidden border border-slate-200 dark:border-white/20 transition-transform group-hover:shadow-glow-red"
                       style={{ 
                         background: item.image 
                           ? `url(${item.image}) center/cover no-repeat` 
@@ -152,7 +152,7 @@ export const ColorSwatches = ({ currentLang, t, onOpenLeadModalWithSwatch, swatc
 
             {/* Modal swatch header */}
             <div 
-              className="w-full h-44 rounded-2xl mb-6 relative overflow-hidden shadow-inner border border-white/20 flex items-end p-4"
+              className="w-full h-44 rounded-2xl mb-6 relative overflow-hidden shadow-inner border border-slate-200 dark:border-white/20 flex items-end p-4"
               style={{ 
                 background: selectedSwatch.image 
                   ? `url(${selectedSwatch.image}) center/cover no-repeat` 
