@@ -77,6 +77,7 @@ export const localizeSpecText = (val, currentLang = 'uz') => {
       .replace(/^Dizayn Yechim$/i, 'Дизайн-решение')
       .replace(/^Premium Standart$/i, 'Премиум Стандарт')
       .replace(/^Trend 2026$/i, 'Тренд 2026')
+      .replace(/^Eng ko'p sotilgan$/i, 'Хит продаж')
       .replace(/^Bestseller$/i, 'Хит продаж');
   } else if (currentLang === 'en') {
     s = s
@@ -120,7 +121,8 @@ export const localizeSpecText = (val, currentLang = 'uz') => {
       .replace(/^Ommabop$/i, 'Popular')
       .replace(/^Mustahkam$/i, 'Heavy-Duty')
       .replace(/^Dizayn Yechim$/i, 'Design Pick')
-      .replace(/^Premium Standart$/i, 'Premium Standard');
+      .replace(/^Premium Standart$/i, 'Premium Standard')
+      .replace(/^Eng ko'p sotilgan$/i, 'Best Seller');
   }
   return s;
 };
