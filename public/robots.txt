@@ -4,4 +4,4 @@ Disallow: /admin.html
 Disallow: /api/
 Allow: /
 
-Sitemap: https://tunikabondlider.uz/sitemap.xml
+Sitemap: https://tunikabond.uz/sitemap.xml
