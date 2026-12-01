@@ -561,7 +561,7 @@ export const AdminDashboard = ({
         category: normalizePortfolioCategory(portfolioForm.category),
         masterId: portfolioForm.masterId || '',
         masterName: portfolioForm.masterName || '',
-        masterPhoto: portfolioForm.masterPhoto || '',
+        masterPhoto: String(portfolioForm.masterPhoto || '').startsWith('data:') ? '' : (portfolioForm.masterPhoto || ''),
         masterRole: portfolioForm.masterRole || '',
         location: portfolioForm.location,
         material: portfolioForm.material,

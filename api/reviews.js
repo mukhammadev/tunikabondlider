@@ -6,12 +6,7 @@
  * - DELETE: Deletes from Supabase permanently
  */
 
-import { createClient } from '@supabase/supabase-js';
-
-const SUPABASE_URL = 'https://iimajjknpugrmndnidte.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlpbWFqamtucHVncm1uZG5pZHRlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyMTc1NDUsImV4cCI6MjEwNjc5MzU0NX0.oXpDF5pSqGfBUg20V93tzzGwsVliJcm9w4ymuuyoyTQ';
-
-const getSupabase = () => createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+import { getSupabase, setSecurityCorsHeaders, resolveSessionAdmin } from './_auth.js';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -24,9 +19,7 @@ function escapeHtml(str) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  setSecurityCorsHeaders(res, 'GET, POST, DELETE, OPTIONS');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -35,15 +28,20 @@ export default async function handler(req, res) {
   const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
   const CHANNEL_ID = process.env.TELEGRAM_CHANNEL_ID || "-1004415750690";
 
-  // DELETE: Remove review permanently from Supabase
+  // DELETE: Remove review permanently from Supabase (Authenticated Admin only)
   if (req.method === 'DELETE') {
+    const supabase = getSupabase();
+    const session = await resolveSessionAdmin(supabase, req);
+    if (!session.ok) {
+      return res.status(session.status).json({ error: session.error });
+    }
+
     const targetId = String(req.query?.id || req.body?.id || '');
     if (!targetId) {
       return res.status(400).json({ error: "ID talab qilinadi" });
     }
 
     try {
-      const supabase = getSupabase();
       // Try deleting by string id first, then by numeric id
       const { error } = await supabase
         .from('reviews')
@@ -52,7 +50,6 @@ export default async function handler(req, res) {
 
       if (error) {
         console.warn('Supabase delete error:', error);
-        // Try as integer fallback
         const numId = parseInt(targetId, 10);
         if (!isNaN(numId)) {
           await supabase.from('reviews').delete().eq('id', numId);

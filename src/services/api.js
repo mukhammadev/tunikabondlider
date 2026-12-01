@@ -158,6 +158,33 @@ const fetchAuthEndpoint = async (path, options = {}) => {
   }
 };
 
+const sendCmsMutation = async (entity, method, { id = null, payload = null } = {}) => {
+  const qs = new URLSearchParams({ entity });
+  if (id) qs.set('id', String(id));
+  return await fetchAuthEndpoint(`/api/cms?${qs.toString()}`, {
+    method,
+    headers: getHeaders(),
+    body: JSON.stringify({ entity, id, payload })
+  });
+};
+
+const executeCmsWrite = async (entity, method, { id = null, payload = null, localSupabase } = {}) => {
+  const cmsRes = await sendCmsMutation(entity, method, { id, payload });
+  if (cmsRes.remote) {
+    if (!cmsRes.ok) {
+      return { success: false, error: cmsRes.data?.error || "Serverda saqlashda xatolik yuz berdi" };
+    }
+    return { success: true };
+  }
+  try {
+    const { error } = await localSupabase();
+    if (error) return { success: false, error: error.message || "Bazada saqlashda xatolik yuz berdi" };
+    return { success: true };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+};
+
 export const apiGetAuthStatus = async () => {
   const remote = await fetchAuthEndpoint('/api/auth?action=status');
   if (remote.remote && remote.data) {
@@ -507,48 +534,43 @@ export const cloudSaveCatalogData = async () => true;
 
 // --- LEADS API ---
 export const apiGetLeads = async () => {
-  // 1. Fetch from Supabase leads table
   let supaLeads = [];
-  try {
-    const { data, error } = await supabase
-      .from('leads')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (!error && Array.isArray(data)) {
-      supaLeads = data.map(l => ({
-        id: l.id,
-        name: l.name,
-        phone: l.phone,
-        service: l.service,
-        message: l.message,
-        source: l.source,
-        status: l.status || 'new',
-        calcData: l.calc_data,
-        photoUrl: l.photo_url,
-        timestamp: l.created_at
-      }));
-    }
-  } catch (err) {
-    console.warn('Supabase fetch leads error:', err);
-  }
-
   let backendLeads = [];
-  // 2. Fetch from serverless API /api/leads or /api/leads/
-  try {
-    let res = await fetch('/api/leads', { headers: getHeaders() });
-    const ct1 = res.headers.get('content-type') || '';
-    if (!res.ok || !ct1.includes('application/json')) {
-      const res2 = await apiFetch('/api/leads/', { headers: getHeaders() });
-      const ct2 = res2.headers.get('content-type') || '';
-      res = res2.ok && ct2.includes('application/json') ? res2 : null;
+
+  // 1. Authenticated serverless API /api/leads (preferred — respects RLS lockdown)
+  const remote = await fetchAuthEndpoint('/api/leads', { headers: getHeaders() });
+  if (remote.remote) {
+    if (remote.status === 401 || remote.status === 403) {
+      return [];
     }
-    if (res && res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
-        backendLeads = data;
+    if (remote.ok && Array.isArray(remote.data)) {
+      backendLeads = remote.data;
+    }
+  } else {
+    // 2. Direct Supabase fallback only when /api/leads serverless is offline (local dev)
+    try {
+      const { data, error } = await supabase
+        .from('leads')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!error && Array.isArray(data)) {
+        supaLeads = data.map(l => ({
+          id: l.id,
+          name: l.name,
+          phone: l.phone,
+          service: l.service,
+          message: l.message,
+          source: l.source,
+          status: l.status || 'new',
+          calcData: l.calc_data,
+          photoUrl: l.photo_url,
+          timestamp: l.created_at
+        }));
       }
+    } catch (err) {
+      console.warn('Supabase fetch leads error:', err);
     }
-  } catch {}
+  }
 
   let localLeads = [];
   try {
@@ -621,26 +643,28 @@ export const apiGetLeads = async () => {
 };
 
 export const apiUpdateLead = async (leadId, patchData) => {
-  // 1. Update in Supabase
-  try {
-    const supaPatch = { ...patchData };
-    if (patchData.calcData) supaPatch.calc_data = patchData.calcData;
-    if (patchData.photoUrl) supaPatch.photo_url = patchData.photoUrl;
-    delete supaPatch.calcData;
-    delete supaPatch.photoUrl;
-    await supabase.from('leads').update(supaPatch).eq('id', String(leadId));
-  } catch (err) {
-    console.warn('Supabase update lead error:', err);
-  }
+  // 1. Update via authenticated serverless API first
+  const remote = await fetchAuthEndpoint(`/api/leads?id=${encodeURIComponent(String(leadId))}`, {
+    method: 'PATCH',
+    headers: getHeaders(),
+    body: JSON.stringify({ id: leadId, ...patchData })
+  });
 
-  // 2. Update via serverless API
-  try {
-    await apiFetch(`/api/leads/${leadId}`, {
-      method: 'PATCH',
-      headers: getHeaders(),
-      body: JSON.stringify(patchData)
-    });
-  } catch {}
+  if (remote.remote) {
+    if (!remote.ok) return false;
+  } else {
+    // Fallback to direct Supabase only when /api/leads serverless is offline
+    try {
+      const supaPatch = { ...patchData };
+      if (patchData.calcData) supaPatch.calc_data = patchData.calcData;
+      if (patchData.photoUrl) supaPatch.photo_url = patchData.photoUrl;
+      delete supaPatch.calcData;
+      delete supaPatch.photoUrl;
+      await supabase.from('leads').update(supaPatch).eq('id', String(leadId));
+    } catch (err) {
+      console.warn('Supabase update lead error:', err);
+    }
+  }
 
   // Sync to localStorage
   try {
@@ -654,19 +678,21 @@ export const apiUpdateLead = async (leadId, patchData) => {
 };
 
 export const apiDeleteLead = async (leadId) => {
-  // 1. Delete from Supabase
-  try {
-    await supabase.from('leads').delete().eq('id', String(leadId));
-  } catch (err) {
-    console.warn('Supabase delete lead error:', err);
-  }
+  // 1. Delete via authenticated serverless API first
+  const remote = await fetchAuthEndpoint(`/api/leads?id=${encodeURIComponent(String(leadId))}`, {
+    method: 'DELETE',
+    headers: getHeaders()
+  });
 
-  try {
-    await apiFetch(`/api/leads/${leadId}`, {
-      method: 'DELETE',
-      headers: getHeaders()
-    });
-  } catch {}
+  if (remote.remote) {
+    if (!remote.ok) return false;
+  } else {
+    try {
+      await supabase.from('leads').delete().eq('id', String(leadId));
+    } catch (err) {
+      console.warn('Supabase delete lead error:', err);
+    }
+  }
 
   // Sync to localStorage
   try {
@@ -873,28 +899,36 @@ export const apiCreateProduct = async (productData) => {
     specsData.shortDesc = newProduct.shortDesc;
   }
 
-  // 1. Save to Supabase (primary source of truth)
-  try {
-    const { error } = await supabase.from('products').upsert({
-      id: String(newProduct.id),
-      name: typeof newProduct.name === 'string' ? { uz: newProduct.name, ru: newProduct.name, en: newProduct.name } : newProduct.name,
-      category: newProduct.category || '',
-      price: newProduct.priceRange || newProduct.price || '',
-      thickness: newProduct.thickness || '',
-      coating: newProduct.coating || '',
-      warranty: newProduct.warranty || '',
-      image: newProduct.image || '',
-      specs: specsData,
-      badge: newProduct.badge || null,
-      is_active: newProduct.isActive !== false
-    });
-    if (error) {
-      console.error('Supabase create product error:', error);
-      return { success: false, error: error.message || "Bazada saqlashda xatolik yuz berdi" };
+  const dbPayload = {
+    id: String(newProduct.id),
+    name: typeof newProduct.name === 'string' ? { uz: newProduct.name, ru: newProduct.name, en: newProduct.name } : newProduct.name,
+    category: newProduct.category || '',
+    price: newProduct.priceRange || newProduct.price || '',
+    thickness: newProduct.thickness || '',
+    coating: newProduct.coating || '',
+    warranty: newProduct.warranty || '',
+    image: newProduct.image || '',
+    specs: specsData,
+    badge: newProduct.badge || null,
+    is_active: newProduct.isActive !== false
+  };
+
+  const cmsRes = await sendCmsMutation('products', 'POST', { payload: dbPayload });
+  if (cmsRes.remote) {
+    if (!cmsRes.ok) {
+      return { success: false, error: cmsRes.data?.error || "Bazada saqlashda xatolik yuz berdi" };
     }
-  } catch (e) {
-    console.warn('Supabase create product exception:', e);
-    return { success: false, error: e.message };
+  } else {
+    try {
+      const { error } = await supabase.from('products').upsert(dbPayload);
+      if (error) {
+        console.error('Supabase create product error:', error);
+        return { success: false, error: error.message || "Bazada saqlashda xatolik yuz berdi" };
+      }
+    } catch (e) {
+      console.warn('Supabase create product exception:', e);
+      return { success: false, error: e.message };
+    }
   }
 
   try {
@@ -910,36 +944,41 @@ export const apiCreateProduct = async (productData) => {
 };
 
 export const apiUpdateProduct = async (productId, productData) => {
-  try {
-    const specsData = { ...(productData.specs || {}) };
-    if (productData.shortDesc) {
-      specsData.shortDesc = productData.shortDesc;
-    }
+  const specsData = { ...(productData.specs || {}) };
+  if (productData.shortDesc) {
+    specsData.shortDesc = productData.shortDesc;
+  }
 
-    const supaPayload = {};
-    if (productData.name !== undefined) supaPayload.name = typeof productData.name === 'string' ? { uz: productData.name, ru: productData.name, en: productData.name } : productData.name;
-    if (productData.category !== undefined) supaPayload.category = productData.category;
-    if (productData.priceRange !== undefined || productData.price !== undefined) {
-      supaPayload.price = productData.priceRange || productData.price || '';
-    }
-    if (productData.thickness !== undefined) supaPayload.thickness = productData.thickness;
-    if (productData.coating !== undefined) supaPayload.coating = productData.coating;
-    if (productData.warranty !== undefined) supaPayload.warranty = productData.warranty;
-    if (productData.image !== undefined) supaPayload.image = productData.image;
-    if (productData.specs !== undefined || productData.shortDesc !== undefined) {
-      supaPayload.specs = specsData;
-    }
-    if (productData.badge !== undefined) supaPayload.badge = productData.badge;
-    if (productData.isActive !== undefined) supaPayload.is_active = productData.isActive;
+  const supaPayload = {};
+  if (productData.name !== undefined) supaPayload.name = typeof productData.name === 'string' ? { uz: productData.name, ru: productData.name, en: productData.name } : productData.name;
+  if (productData.category !== undefined) supaPayload.category = productData.category;
+  if (productData.priceRange !== undefined || productData.price !== undefined) {
+    supaPayload.price = productData.priceRange || productData.price || '';
+  }
+  if (productData.thickness !== undefined) supaPayload.thickness = productData.thickness;
+  if (productData.coating !== undefined) supaPayload.coating = productData.coating;
+  if (productData.warranty !== undefined) supaPayload.warranty = productData.warranty;
+  if (productData.image !== undefined) supaPayload.image = productData.image;
+  if (productData.specs !== undefined || productData.shortDesc !== undefined) {
+    supaPayload.specs = specsData;
+  }
+  if (productData.badge !== undefined) supaPayload.badge = productData.badge;
+  if (productData.isActive !== undefined) supaPayload.is_active = productData.isActive;
 
-    const { error } = await supabase.from('products').update(supaPayload).eq('id', String(productId));
-    if (error) {
-      console.error('Supabase update product error:', error);
-      return { success: false, error: error.message };
+  const cmsRes = await sendCmsMutation('products', 'PUT', { id: productId, payload: supaPayload });
+  if (cmsRes.remote) {
+    if (!cmsRes.ok) return { success: false, error: cmsRes.data?.error || "Yangilashda xatolik" };
+  } else {
+    try {
+      const { error } = await supabase.from('products').update(supaPayload).eq('id', String(productId));
+      if (error) {
+        console.error('Supabase update product error:', error);
+        return { success: false, error: error.message };
+      }
+    } catch (e) {
+      console.warn('Supabase update product error:', e);
+      return { success: false, error: e.message };
     }
-  } catch (e) {
-    console.warn('Supabase update product error:', e);
-    return { success: false, error: e.message };
   }
 
   try {
@@ -957,15 +996,18 @@ export const apiUpdateProduct = async (productId, productData) => {
 };
 
 export const apiDeleteProduct = async (productId) => {
-  // 1. Delete from Supabase
-  try {
-    const { error } = await supabase.from('products').delete().eq('id', String(productId));
-    if (error) console.error('Supabase delete product error:', error);
-  } catch (e) {
-    console.warn('Supabase delete product error:', e);
+  const cmsRes = await sendCmsMutation('products', 'DELETE', { id: productId });
+  if (!cmsRes.remote) {
+    try {
+      const { error } = await supabase.from('products').delete().eq('id', String(productId));
+      if (error) console.error('Supabase delete product error:', error);
+    } catch (e) {
+      console.warn('Supabase delete product error:', e);
+    }
+  } else if (!cmsRes.ok) {
+    return false;
   }
 
-  // 2. Update localStorage directly
   try {
     const saved = localStorage.getItem(STORAGE_PRODUCTS_KEY);
     if (saved) {
@@ -1037,29 +1079,27 @@ export const apiCreatePortfolio = async (itemData) => {
   if (newItem.area !== undefined) descData.area = newItem.area;
   if (newItem.time !== undefined) descData.time = newItem.time;
   if (newItem.masterName) descData.masterName = newItem.masterName;
-  if (newItem.masterPhoto) descData.masterPhoto = newItem.masterPhoto;
+  if (newItem.masterPhoto && !String(newItem.masterPhoto).startsWith('data:')) {
+    descData.masterPhoto = newItem.masterPhoto;
+  }
   if (newItem.masterRole) descData.masterRole = newItem.masterRole;
 
-  // 1. Save to Supabase
-  try {
-    const { error } = await supabase.from('portfolio').upsert({
-      id: String(newItem.id),
-      title: typeof newItem.title === 'string' ? { uz: newItem.title, ru: newItem.title, en: newItem.title } : newItem.title,
-      category: newItem.category || '',
-      image: newItem.image || '',
-      master_id: newItem.masterId ? String(newItem.masterId) : null,
-      duration: newItem.duration || newItem.time || '',
-      location: newItem.location || '',
-      description: descData
-    });
-    if (error) {
-      console.error('Supabase create portfolio error:', error);
-      return { success: false, error: error.message };
-    }
-  } catch (e) {
-    console.warn('Supabase create portfolio exception:', e);
-    return { success: false, error: e.message };
-  }
+  const dbPayload = {
+    id: String(newItem.id),
+    title: typeof newItem.title === 'string' ? { uz: newItem.title, ru: newItem.title, en: newItem.title } : newItem.title,
+    category: newItem.category || '',
+    image: newItem.image || '',
+    master_id: newItem.masterId ? String(newItem.masterId) : null,
+    duration: newItem.duration || newItem.time || '',
+    location: newItem.location || '',
+    description: descData
+  };
+
+  const writeRes = await executeCmsWrite('portfolio', 'POST', {
+    payload: dbPayload,
+    localSupabase: () => supabase.from('portfolio').upsert(dbPayload)
+  });
+  if (!writeRes.success) return writeRes;
 
   try {
     const saved = localStorage.getItem(STORAGE_PORTFOLIO_KEY);
@@ -1074,35 +1114,33 @@ export const apiCreatePortfolio = async (itemData) => {
 };
 
 export const apiUpdatePortfolio = async (itemId, itemData) => {
-  try {
-    const descData = typeof itemData.desc === 'object' ? { ...itemData.desc } : {};
-    if (itemData.material !== undefined) descData.material = itemData.material;
-    if (itemData.area !== undefined) descData.area = itemData.area;
-    if (itemData.time !== undefined) descData.time = itemData.time;
-    if (itemData.masterName) descData.masterName = itemData.masterName;
-    if (itemData.masterPhoto) descData.masterPhoto = itemData.masterPhoto;
-    if (itemData.masterRole) descData.masterRole = itemData.masterRole;
-
-    const supaPayload = {};
-    if (itemData.title !== undefined) supaPayload.title = typeof itemData.title === 'string' ? { uz: itemData.title, ru: itemData.title, en: itemData.title } : itemData.title;
-    if (itemData.category !== undefined) supaPayload.category = itemData.category;
-    if (itemData.image !== undefined) supaPayload.image = itemData.image;
-    if (itemData.masterId !== undefined) supaPayload.master_id = itemData.masterId ? String(itemData.masterId) : null;
-    if (itemData.duration !== undefined || itemData.time !== undefined) {
-      supaPayload.duration = itemData.duration || itemData.time || '';
-    }
-    if (itemData.location !== undefined) supaPayload.location = itemData.location;
-    supaPayload.description = descData;
-
-    const { error } = await supabase.from('portfolio').update(supaPayload).eq('id', String(itemId));
-    if (error) {
-      console.error('Supabase update portfolio error:', error);
-      return { success: false, error: error.message };
-    }
-  } catch (e) {
-    console.warn('Supabase update portfolio error:', e);
-    return { success: false, error: e.message };
+  const descData = typeof itemData.desc === 'object' ? { ...itemData.desc } : {};
+  if (itemData.material !== undefined) descData.material = itemData.material;
+  if (itemData.area !== undefined) descData.area = itemData.area;
+  if (itemData.time !== undefined) descData.time = itemData.time;
+  if (itemData.masterName) descData.masterName = itemData.masterName;
+  if (itemData.masterPhoto && !String(itemData.masterPhoto).startsWith('data:')) {
+    descData.masterPhoto = itemData.masterPhoto;
   }
+  if (itemData.masterRole) descData.masterRole = itemData.masterRole;
+
+  const supaPayload = {};
+  if (itemData.title !== undefined) supaPayload.title = typeof itemData.title === 'string' ? { uz: itemData.title, ru: itemData.title, en: itemData.title } : itemData.title;
+  if (itemData.category !== undefined) supaPayload.category = itemData.category;
+  if (itemData.image !== undefined) supaPayload.image = itemData.image;
+  if (itemData.masterId !== undefined) supaPayload.master_id = itemData.masterId ? String(itemData.masterId) : null;
+  if (itemData.duration !== undefined || itemData.time !== undefined) {
+    supaPayload.duration = itemData.duration || itemData.time || '';
+  }
+  if (itemData.location !== undefined) supaPayload.location = itemData.location;
+  supaPayload.description = descData;
+
+  const writeRes = await executeCmsWrite('portfolio', 'PUT', {
+    id: itemId,
+    payload: supaPayload,
+    localSupabase: () => supabase.from('portfolio').update(supaPayload).eq('id', String(itemId))
+  });
+  if (!writeRes.success) return writeRes;
 
   try {
     const saved = localStorage.getItem(STORAGE_PORTFOLIO_KEY);
@@ -1119,15 +1157,12 @@ export const apiUpdatePortfolio = async (itemId, itemData) => {
 };
 
 export const apiDeletePortfolio = async (itemId) => {
-  // 1. Delete from Supabase
-  try {
-    const { error } = await supabase.from('portfolio').delete().eq('id', String(itemId));
-    if (error) console.error('Supabase delete portfolio error:', error);
-  } catch (e) {
-    console.warn('Supabase delete portfolio error:', e);
-  }
+  const writeRes = await executeCmsWrite('portfolio', 'DELETE', {
+    id: itemId,
+    localSupabase: () => supabase.from('portfolio').delete().eq('id', String(itemId))
+  });
+  if (!writeRes.success) return false;
 
-  // 2. Update localStorage directly
   try {
     const saved = localStorage.getItem(STORAGE_PORTFOLIO_KEY);
     if (saved) {
@@ -1177,29 +1212,25 @@ export const apiGetTeam = async () => {
 export const apiCreateTeamMember = async (memberData) => {
   const newMember = { ...memberData, id: memberData.id || ('team-' + Date.now()) };
 
-  // 1. Save to Supabase
-  try {
-    const { error } = await supabase.from('team').upsert({
-      id: String(newMember.id),
-      name: newMember.name,
-      role: newMember.role || '',
-      label: newMember.label || '',
-      phone: newMember.phone || '',
-      photo: newMember.photo || '',
-      experience: newMember.experience || '',
-      completed_projects: newMember.completedProjects || newMember.completed_projects || '',
-      bio: newMember.bio || '',
-      works: newMember.works || [],
-      is_leader: newMember.isLeader || newMember.is_leader || false
-    });
-    if (error) {
-      console.error('Supabase create team error:', error);
-      return { success: false, error: error.message };
-    }
-  } catch (e) {
-    console.warn('Supabase create team member error:', e);
-    return { success: false, error: e.message };
-  }
+  const dbPayload = {
+    id: String(newMember.id),
+    name: newMember.name,
+    role: newMember.role || '',
+    label: newMember.label || '',
+    phone: newMember.phone || '',
+    photo: newMember.photo || '',
+    experience: newMember.experience || '',
+    completed_projects: newMember.completedProjects || newMember.completed_projects || '',
+    bio: newMember.bio || '',
+    works: newMember.works || [],
+    is_leader: newMember.isLeader || newMember.is_leader || false
+  };
+
+  const writeRes = await executeCmsWrite('team', 'POST', {
+    payload: dbPayload,
+    localSupabase: () => supabase.from('team').upsert(dbPayload)
+  });
+  if (!writeRes.success) return writeRes;
 
   try {
     const saved = localStorage.getItem(STORAGE_TEAM_KEY);
@@ -1214,32 +1245,28 @@ export const apiCreateTeamMember = async (memberData) => {
 };
 
 export const apiUpdateTeamMember = async (memberId, memberData) => {
-  try {
-    const supaPayload = {};
-    if (memberData.name !== undefined) supaPayload.name = memberData.name;
-    if (memberData.role !== undefined) supaPayload.role = memberData.role;
-    if (memberData.label !== undefined) supaPayload.label = memberData.label;
-    if (memberData.phone !== undefined) supaPayload.phone = memberData.phone;
-    if (memberData.photo !== undefined) supaPayload.photo = memberData.photo;
-    if (memberData.experience !== undefined) supaPayload.experience = memberData.experience;
-    if (memberData.completedProjects !== undefined || memberData.completed_projects !== undefined) {
-      supaPayload.completed_projects = memberData.completedProjects || memberData.completed_projects || '';
-    }
-    if (memberData.bio !== undefined) supaPayload.bio = memberData.bio;
-    if (memberData.works !== undefined) supaPayload.works = memberData.works;
-    if (memberData.isLeader !== undefined || memberData.is_leader !== undefined) {
-      supaPayload.is_leader = memberData.isLeader !== undefined ? memberData.isLeader : memberData.is_leader;
-    }
-
-    const { error } = await supabase.from('team').update(supaPayload).eq('id', String(memberId));
-    if (error) {
-      console.error('Supabase update team error:', error);
-      return { success: false, error: error.message };
-    }
-  } catch (e) {
-    console.warn('Supabase update team error:', e);
-    return { success: false, error: e.message };
+  const supaPayload = {};
+  if (memberData.name !== undefined) supaPayload.name = memberData.name;
+  if (memberData.role !== undefined) supaPayload.role = memberData.role;
+  if (memberData.label !== undefined) supaPayload.label = memberData.label;
+  if (memberData.phone !== undefined) supaPayload.phone = memberData.phone;
+  if (memberData.photo !== undefined) supaPayload.photo = memberData.photo;
+  if (memberData.experience !== undefined) supaPayload.experience = memberData.experience;
+  if (memberData.completedProjects !== undefined || memberData.completed_projects !== undefined) {
+    supaPayload.completed_projects = memberData.completedProjects || memberData.completed_projects || '';
   }
+  if (memberData.bio !== undefined) supaPayload.bio = memberData.bio;
+  if (memberData.works !== undefined) supaPayload.works = memberData.works;
+  if (memberData.isLeader !== undefined || memberData.is_leader !== undefined) {
+    supaPayload.is_leader = memberData.isLeader !== undefined ? memberData.isLeader : memberData.is_leader;
+  }
+
+  const writeRes = await executeCmsWrite('team', 'PUT', {
+    id: memberId,
+    payload: supaPayload,
+    localSupabase: () => supabase.from('team').update(supaPayload).eq('id', String(memberId))
+  });
+  if (!writeRes.success) return writeRes;
 
   try {
     const saved = localStorage.getItem(STORAGE_TEAM_KEY);
@@ -1256,15 +1283,12 @@ export const apiUpdateTeamMember = async (memberId, memberData) => {
 };
 
 export const apiDeleteTeamMember = async (memberId) => {
-  // 1. Delete from Supabase
-  try {
-    const { error } = await supabase.from('team').delete().eq('id', String(memberId));
-    if (error) console.error('Supabase delete team error:', error);
-  } catch (e) {
-    console.warn('Supabase delete team error:', e);
-  }
+  const writeRes = await executeCmsWrite('team', 'DELETE', {
+    id: memberId,
+    localSupabase: () => supabase.from('team').delete().eq('id', String(memberId))
+  });
+  if (!writeRes.success) return false;
 
-  // 2. Update localStorage directly
   try {
     const saved = localStorage.getItem(STORAGE_TEAM_KEY);
     if (saved) {
@@ -1399,7 +1423,30 @@ export const apiDeleteReview = async (reviewId) => {
   const strId = String(reviewId);
   const numId = parseInt(strId, 10);
 
-  // 1. Mark in tombstone set so it can NEVER be revived locally
+  // 1. Delete via authenticated serverless API first
+  const remote = await fetchAuthEndpoint('/api/reviews?id=' + encodeURIComponent(strId), {
+    method: 'DELETE',
+    headers: getHeaders()
+  });
+  if (remote.remote) {
+    if (!remote.ok) return false;
+  } else {
+    try {
+      const { error } = await supabase.from('reviews').delete().eq('id', strId);
+      if (error && !isNaN(numId)) {
+        await supabase.from('reviews').delete().eq('id', numId);
+      }
+    } catch (e) {
+      console.warn('Supabase delete review error:', e);
+      try {
+        if (!isNaN(numId)) {
+          await supabase.from('reviews').delete().eq('id', numId);
+        }
+      } catch {}
+    }
+  }
+
+  // 2. Mark in tombstone set so it can NEVER be revived locally
   try {
     const deletedList = JSON.parse(safeStorage.get(STORAGE_DELETED_REVIEWS_KEY) || '[]');
     if (!deletedList.includes(strId)) {
@@ -1408,30 +1455,7 @@ export const apiDeleteReview = async (reviewId) => {
     }
   } catch {}
 
-  // 2. Delete from Supabase — try both string and numeric ID forms
-  try {
-    // Try string id first
-    const { error } = await supabase.from('reviews').delete().eq('id', strId);
-    // If that fails or no rows affected, try numeric id
-    if (error && !isNaN(numId)) {
-      await supabase.from('reviews').delete().eq('id', numId);
-    }
-  } catch (e) {
-    console.warn('Supabase delete review error:', e);
-    // Try numeric fallback on exception
-    try {
-      if (!isNaN(numId)) {
-        await supabase.from('reviews').delete().eq('id', numId);
-      }
-    } catch {}
-  }
-
-  // 3. Delete via serverless API (also deletes from Supabase on server-side)
-  try {
-    fetch('/api/reviews?id=' + encodeURIComponent(strId), { method: 'DELETE' }).catch(() => {});
-  } catch {}
-
-  // 4. Immediately clean local cache
+  // 3. Immediately clean local cache
   try {
     const raw = safeStorage.get(STORAGE_REVIEWS_KEY);
     const existing = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : [];
@@ -1445,15 +1469,29 @@ export const apiDeleteReview = async (reviewId) => {
   return true;
 };
 
+const dataUrlToBlob = (dataUrl) => {
+  try {
+    const [meta, b64] = String(dataUrl).split(',');
+    const mimeMatch = meta.match(/data:([^;]+)/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  } catch {
+    return null;
+  }
+};
+
 // --- BULLETPROOF FILE UPLOAD API ---
-// Works instantly on static hosts (Vercel, GitHub Pages) and Flask backend
+// Compresses raster images (900px, 80% JPEG, auto HEIC -> JPEG) and uploads to Supabase Storage (`media`) when enabled
 export const apiUploadFile = async (file) => {
   if (!file) return { success: false, error: "Fayl tanlanmadi" };
 
   // 1. Create client-side optimized JPEG/SVG Base64 preview (auto-converts iPhone HEIC/HEIF)
   let localDataUrl = null;
   try {
-    localDataUrl = await compressImageFile(file, 1000, 1000, 0.85);
+    localDataUrl = await compressImageFile(file, 900, 900, 0.8);
   } catch (e) {
     console.error("Compression error:", e);
   }
@@ -1469,7 +1507,27 @@ export const apiUploadFile = async (file) => {
     };
   }
 
-  // 2. Only attempt server upload if on localhost / local Flask backend (skip raw HEIC)
+  const outFilename = isHeicFileHint(file) ? file.name.replace(HEIC_EXT_RE, '.jpg') : file.name;
+
+  // 2. Try Supabase Storage (`media` public bucket) for fast CDN URLs instead of bloated DB strings
+  try {
+    const uploadBlob = dataUrlToBlob(localDataUrl);
+    if (uploadBlob) {
+      const ext = uploadBlob.type === 'image/svg+xml' ? 'svg' : 'jpg';
+      const storagePath = `uploads/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from('media')
+        .upload(storagePath, uploadBlob, { contentType: uploadBlob.type, upsert: false });
+      if (!upErr) {
+        const { data: pub } = supabase.storage.from('media').getPublicUrl(storagePath);
+        if (pub?.publicUrl) {
+          return { success: true, url: pub.publicUrl, filename: outFilename };
+        }
+      }
+    }
+  } catch {}
+
+  // 3. Only attempt server upload if on localhost / local Flask backend (skip raw HEIC)
   const isLocalhost = typeof window !== 'undefined' && 
     (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
@@ -1490,7 +1548,7 @@ export const apiUploadFile = async (file) => {
       if (res.ok) {
         const data = await res.json();
         if (data && data.success && data.url) {
-          return { success: true, url: data.url, filename: data.filename || file.name };
+          return { success: true, url: data.url, filename: data.filename || outFilename };
         }
       }
     } catch (err) {
@@ -1498,11 +1556,11 @@ export const apiUploadFile = async (file) => {
     }
   }
 
-  // 3. Guaranteed instant result (zero network latency, works 100% on Vercel)
+  // 4. Guaranteed instant fallback (optimized Base64 JPEG when Storage bucket isn't active)
   return {
     success: true,
     url: localDataUrl,
-    filename: isHeicFileHint(file) ? file.name.replace(HEIC_EXT_RE, '.jpg') : file.name,
+    filename: outFilename,
     isLocal: true
   };
 };
@@ -1650,34 +1708,29 @@ export const apiCreateSwatch = async (swatchData) => {
     id: swatchData.id || `swatch-${Date.now()}`
   };
 
-  // 1. Save to Supabase
-  try {
-    const { error } = await supabase.from('swatches').upsert({
-      id: String(newSwatch.id),
-      name: typeof newSwatch.name === 'string' ? { uz: newSwatch.name, ru: newSwatch.name, en: newSwatch.name } : newSwatch.name,
-      category: newSwatch.category || '',
-      code: newSwatch.code || '',
-      color_hex: newSwatch.colorHex || newSwatch.color_hex || '',
-      bg_gradient: newSwatch.bgGradient || newSwatch.bg_gradient || '',
-      image: newSwatch.image || '',
-      texture: newSwatch.texture || '',
-      finish: finishPayload,
-      coating: newSwatch.coating || '',
-      application: newSwatch.application || ''
-    });
-    if (error) {
-      console.error('Supabase create swatch error:', error);
-      return { success: false, error: error.message };
-    }
-  } catch (e) {
-    console.warn('Supabase create swatch error:', e);
-    return { success: false, error: e.message };
-  }
+  const dbPayload = {
+    id: String(newSwatch.id),
+    name: typeof newSwatch.name === 'string' ? { uz: newSwatch.name, ru: newSwatch.name, en: newSwatch.name } : newSwatch.name,
+    category: newSwatch.category || '',
+    code: newSwatch.code || '',
+    color_hex: newSwatch.colorHex || newSwatch.color_hex || '',
+    bg_gradient: newSwatch.bgGradient || newSwatch.bg_gradient || '',
+    image: newSwatch.image || '',
+    texture: newSwatch.texture || '',
+    finish: finishPayload,
+    coating: newSwatch.coating || '',
+    application: newSwatch.application || ''
+  };
 
-  let updated = [newSwatch];
+  const writeRes = await executeCmsWrite('swatches', 'POST', {
+    payload: dbPayload,
+    localSupabase: () => supabase.from('swatches').upsert(dbPayload)
+  });
+  if (!writeRes.success) return writeRes;
+
   try {
     const existing = await apiGetSwatches();
-    updated = [newSwatch, ...existing.filter(s => String(s.id) !== String(newSwatch.id))];
+    const updated = [newSwatch, ...existing.filter(s => String(s.id) !== String(newSwatch.id))];
     localStorage.setItem(STORAGE_SWATCHES_KEY, JSON.stringify(updated));
     localStorage.setItem('tl_dynamic_swatches', JSON.stringify(updated));
   } catch {}
@@ -1687,40 +1740,34 @@ export const apiCreateSwatch = async (swatchData) => {
 };
 
 export const apiUpdateSwatch = async (swatchId, swatchData) => {
-  // 1. Update in Supabase
-  try {
-    const supaPayload = {};
-    if (swatchData.name !== undefined) supaPayload.name = typeof swatchData.name === 'string' ? { uz: swatchData.name, ru: swatchData.name, en: swatchData.name } : swatchData.name;
-    if (swatchData.category !== undefined) supaPayload.category = swatchData.category;
-    if (swatchData.code !== undefined) supaPayload.code = swatchData.code;
-    if (swatchData.colorHex !== undefined || swatchData.color_hex !== undefined) {
-      supaPayload.color_hex = swatchData.colorHex || swatchData.color_hex;
-    }
-    if (swatchData.bgGradient !== undefined || swatchData.bg_gradient !== undefined) {
-      supaPayload.bg_gradient = swatchData.bgGradient || swatchData.bg_gradient;
-    }
-    if (swatchData.image !== undefined) supaPayload.image = swatchData.image;
-    if (swatchData.texture !== undefined) supaPayload.texture = swatchData.texture;
-    if (swatchData.finish !== undefined || swatchData.isBestSeller !== undefined) {
-      supaPayload.finish = withBestSellerFinish(swatchData.finish || '', swatchData.isBestSeller);
-    }
-    if (swatchData.coating !== undefined) supaPayload.coating = swatchData.coating;
-    if (swatchData.application !== undefined) supaPayload.application = swatchData.application;
-
-    const { error } = await supabase.from('swatches').update(supaPayload).eq('id', String(swatchId));
-    if (error) {
-      console.error('Supabase update swatch error:', error);
-      return { success: false, error: error.message };
-    }
-  } catch (e) {
-    console.warn('Supabase update swatch error:', e);
-    return { success: false, error: e.message };
+  const supaPayload = {};
+  if (swatchData.name !== undefined) supaPayload.name = typeof swatchData.name === 'string' ? { uz: swatchData.name, ru: swatchData.name, en: swatchData.name } : swatchData.name;
+  if (swatchData.category !== undefined) supaPayload.category = swatchData.category;
+  if (swatchData.code !== undefined) supaPayload.code = swatchData.code;
+  if (swatchData.colorHex !== undefined || swatchData.color_hex !== undefined) {
+    supaPayload.color_hex = swatchData.colorHex || swatchData.color_hex;
   }
+  if (swatchData.bgGradient !== undefined || swatchData.bg_gradient !== undefined) {
+    supaPayload.bg_gradient = swatchData.bgGradient || swatchData.bg_gradient;
+  }
+  if (swatchData.image !== undefined) supaPayload.image = swatchData.image;
+  if (swatchData.texture !== undefined) supaPayload.texture = swatchData.texture;
+  if (swatchData.finish !== undefined || swatchData.isBestSeller !== undefined) {
+    supaPayload.finish = withBestSellerFinish(swatchData.finish || '', swatchData.isBestSeller);
+  }
+  if (swatchData.coating !== undefined) supaPayload.coating = swatchData.coating;
+  if (swatchData.application !== undefined) supaPayload.application = swatchData.application;
 
-  let updated = [];
+  const writeRes = await executeCmsWrite('swatches', 'PUT', {
+    id: swatchId,
+    payload: supaPayload,
+    localSupabase: () => supabase.from('swatches').update(supaPayload).eq('id', String(swatchId))
+  });
+  if (!writeRes.success) return writeRes;
+
   try {
     const existing = await apiGetSwatches();
-    updated = existing.map(s => String(s.id) === String(swatchId) ? { ...s, ...swatchData } : s);
+    const updated = existing.map(s => String(s.id) === String(swatchId) ? { ...s, ...swatchData } : s);
     localStorage.setItem(STORAGE_SWATCHES_KEY, JSON.stringify(updated));
     localStorage.setItem('tl_dynamic_swatches', JSON.stringify(updated));
   } catch {}
@@ -1730,15 +1777,12 @@ export const apiUpdateSwatch = async (swatchId, swatchData) => {
 };
 
 export const apiDeleteSwatch = async (swatchId) => {
-  // 1. Delete from Supabase
-  try {
-    const { error } = await supabase.from('swatches').delete().eq('id', String(swatchId));
-    if (error) console.error('Supabase delete swatch error:', error);
-  } catch (e) {
-    console.warn('Supabase delete swatch error:', e);
-  }
+  const writeRes = await executeCmsWrite('swatches', 'DELETE', {
+    id: swatchId,
+    localSupabase: () => supabase.from('swatches').delete().eq('id', String(swatchId))
+  });
+  if (!writeRes.success) return writeRes;
 
-  // 2. Update localStorage directly
   try {
     const saved = localStorage.getItem(STORAGE_SWATCHES_KEY) || localStorage.getItem('tl_dynamic_swatches');
     const current = saved ? JSON.parse(saved) : [];

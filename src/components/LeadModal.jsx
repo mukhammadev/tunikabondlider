@@ -237,7 +237,9 @@ export const LeadModal = ({ isOpen, onClose, initialData, t }) => {
                     />
                     <div className="min-w-0 flex-1">
                       <span className="block text-xs font-bold text-slate-800 dark:text-white truncate">{photoName || "Rasm yuklandi"}</span>
-                      <span className="block text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">✓ Arizaga biriktirildi</span>
+                      <span className="block text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                        {t?.leadModal?.photoAttached || "✓ Arizaga biriktirildi"}
+                      </span>
                     </div>
                   </div>
                 )}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { translations } from './data/translations';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
@@ -18,8 +18,12 @@ import { TeamSection } from './components/TeamSection';
 import { BrandIntro } from './components/BrandIntro';
 import { HomeNavigationBento } from './components/HomeNavigationBento';
 import { PageBanner } from './components/PageBanner';
-import { AdminDashboard } from './components/admin/AdminDashboard';
-import { AdminAuthModal } from './components/admin/AdminAuthModal';
+const AdminDashboard = lazy(() =>
+  import('./components/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const AdminAuthModal = lazy(() =>
+  import('./components/admin/AdminAuthModal').then((m) => ({ default: m.AdminAuthModal }))
+);
 import { getStoredUser, clearAuthSession, apiVerifySession, apiGetProducts, apiGetPortfolio, apiGetTeam, apiGetSwatches } from './services/api';
 
 const VALID_PAGES = ['home', 'products', 'portfolio', 'about', 'contact'];
@@ -301,31 +305,41 @@ export function App() {
   // Dedicated, completely separate Admin UI when /admin or admin mode is active
   // (never mounts public homepage DOM underneath for clean structure & SEO)
   if (isAdminOpen) {
-    return currentUser ? (
-      <AdminDashboard
-        currentUser={currentUser}
-        onLogout={() => {
-          clearAuthSession();
-          setCurrentUser(null);
-          handleCloseAdmin();
-        }}
-        onClose={handleCloseAdmin}
-        onDataChanged={loadDynamicData}
-        isStandaloneApp={false}
-        productsList={productsList}
-        portfolioList={portfolioList}
-        teamList={teamList}
-        swatchesList={swatchesList}
-      />
-    ) : (
-      <AdminAuthModal
-        isOpen={isAdminOpen}
-        onClose={handleCloseAdmin}
-        onLoginSuccess={(user) => {
-          setCurrentUser(user);
-          setIsAdminOpen(true);
-        }}
-      />
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-brand-dark flex items-center justify-center text-white text-sm font-bold">
+            Yuklanmoqda...
+          </div>
+        }
+      >
+        {currentUser ? (
+          <AdminDashboard
+            currentUser={currentUser}
+            onLogout={() => {
+              clearAuthSession();
+              setCurrentUser(null);
+              handleCloseAdmin();
+            }}
+            onClose={handleCloseAdmin}
+            onDataChanged={loadDynamicData}
+            isStandaloneApp={false}
+            productsList={productsList}
+            portfolioList={portfolioList}
+            teamList={teamList}
+            swatchesList={swatchesList}
+          />
+        ) : (
+          <AdminAuthModal
+            isOpen={isAdminOpen}
+            onClose={handleCloseAdmin}
+            onLoginSuccess={(user) => {
+              setCurrentUser(user);
+              setIsAdminOpen(true);
+            }}
+          />
+        )}
+      </Suspense>
     );
   }
 
@@ -430,6 +444,7 @@ export function App() {
               currentLang={currentLang}
               t={t}
               items={portfolioList}
+              teamMembers={teamList}
               onSelectMaster={(masterIdOrName) => {
                 setActiveMasterId(masterIdOrName);
                 const teamEl = document.getElementById('team');

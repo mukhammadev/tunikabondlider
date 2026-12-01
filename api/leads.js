@@ -4,12 +4,7 @@
  * and dispatch to Telegram Private Channel.
  */
 
-import { createClient } from '@supabase/supabase-js';
-
-const SUPABASE_URL = 'https://iimajjknpugrmndnidte.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlpbWFqamtucHVncm1uZG5pZHRlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyMTc1NDUsImV4cCI6MjEwNjc5MzU0NX0.oXpDF5pSqGfBUg20V93tzzGwsVliJcm9w4ymuuyoyTQ';
-
-const getSupabase = () => createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+import { getSupabase, setSecurityCorsHeaders, resolveSessionAdmin } from './_auth.js';
 
 // Helper to escape HTML characters for safe Telegram message rendering
 function escapeHtml(str) {
@@ -23,10 +18,7 @@ function escapeHtml(str) {
 }
 
 export default async function handler(req, res) {
-  // Restrict CORS origins if desired, allow preflight
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  setSecurityCorsHeaders(res, 'GET, POST, PATCH, DELETE, OPTIONS');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -140,6 +132,13 @@ export default async function handler(req, res) {
     });
   }
 
+  // GET / PATCH / DELETE: Require authenticated Admin session (protects customer PII)
+  const adminSupabase = getSupabase();
+  const session = await resolveSessionAdmin(adminSupabase, req);
+  if (!session.ok) {
+    return res.status(session.status).json({ error: session.error });
+  }
+
   // GET: Fetch leads for Admin Panel
   if (req.method === 'GET') {
     try {
@@ -159,14 +158,14 @@ export default async function handler(req, res) {
 
   // PATCH: Update lead status
   if (req.method === 'PATCH') {
-    const { id, status } = req.body || {};
+    const id = req.query?.id || req.body?.id;
+    const status = req.body?.status;
     if (!id || !status) {
       return res.status(400).json({ error: "ID va status talab qilinadi" });
     }
 
     try {
-      const supabase = getSupabase();
-      await supabase.from('leads').update({ status }).eq('id', String(id));
+      await adminSupabase.from('leads').update({ status }).eq('id', String(id));
       return res.status(200).json({ success: true, id, status });
     } catch (err) {
       return res.status(500).json({ error: "Statusni yangilab bo'lmadi" });

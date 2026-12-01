@@ -4,9 +4,23 @@ import { portfolio as defaultPortfolio } from '../data/portfolio';
 import { Compass, MapPin, Clock, Layers, Maximize2, X, CheckCircle2, ArrowRight, UserCheck } from 'lucide-react';
 import { getLocalizedField, localizeSpecText, localizePersonName } from '../utils/localize';
 
-export const Portfolio = ({ currentLang, t, items, onSelectMaster }) => {
+export const Portfolio = ({ currentLang, t, items, teamMembers = [], onSelectMaster }) => {
   const [activeFilter, setActiveFilter] = useState('all');
   const [selectedImage, setSelectedImage] = useState(null);
+
+  const resolveMasterPhoto = (item) => {
+    if (Array.isArray(teamMembers) && teamMembers.length > 0) {
+      const mId = String(item?.masterId || '');
+      const mName = getLocalizedField(item?.masterName, 'uz').toLowerCase().trim();
+      const matched = teamMembers.find(
+        (m) =>
+          (mId && String(m.id) === mId) ||
+          (mName && getLocalizedField(m.name, 'uz').toLowerCase().trim() === mName)
+      );
+      if (matched?.photo) return matched.photo;
+    }
+    return item?.masterPhoto || "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=600&q=80";
+  };
 
   useEffect(() => {
     if (!selectedImage) return;
@@ -199,7 +213,7 @@ export const Portfolio = ({ currentLang, t, items, onSelectMaster }) => {
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <img
-                            src={item.masterPhoto || "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=600&q=80"}
+                            src={resolveMasterPhoto(item)}
                             alt={localizePersonName(item.masterName, currentLang)}
                             className="w-9 h-9 rounded-full object-cover border-2 border-brand-red/60 shadow-sm flex-shrink-0"
                           />
