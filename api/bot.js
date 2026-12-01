@@ -14,6 +14,7 @@ import { createClient } from '@supabase/supabase-js';
 
 const SUPABASE_URL = 'https://iimajjknpugrmndnidte.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlpbWFqamtucHVncm1uZG5pZHRlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyMTc1NDUsImV4cCI6MjEwNjc5MzU0NX0.oXpDF5pSqGfBUg20V93tzzGwsVliJcm9w4ymuuyoyTQ';
+const SITE_URL = 'https://tunikabond.uz';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -85,7 +86,7 @@ export default async function handler(req, res) {
     }
 
     try {
-      const host = req.headers?.host ? `https://${req.headers.host}` : 'https://tunikabondlider.vercel.app';
+      const host = req.headers?.host ? `https://${req.headers.host}` : SITE_URL;
       await fetch(`${host}/api/leads`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -111,13 +112,13 @@ export default async function handler(req, res) {
         [
           {
             text: "🚀 Ilovani ochish (Ariza qoldirish)",
-            web_app: { url: "https://tunikabondlider.vercel.app" }
+            web_app: { url: SITE_URL }
           }
         ],
         [
           {
             text: "🌐 Rasmiy sayt",
-            url: "https://tunikabondlider.vercel.app"
+            url: SITE_URL
           },
           {
             text: "📢 Rasmiy Kanal",
@@ -127,7 +128,7 @@ export default async function handler(req, res) {
         [
           {
             text: "📞 Qo‘ng‘iroq qilish",
-            url: "https://tunikabondlider.vercel.app/call.html?tel=998995333303"
+            url: `${SITE_URL}/call.html?tel=998995333303`
           },
           {
             text: "👨‍💼 Admin: @Mukhammad_azez",
