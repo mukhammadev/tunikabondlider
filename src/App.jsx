@@ -20,7 +20,7 @@ import { HomeNavigationBento } from './components/HomeNavigationBento';
 import { PageBanner } from './components/PageBanner';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { AdminAuthModal } from './components/admin/AdminAuthModal';
-import { getStoredUser, clearAuthSession, apiGetProducts, apiGetPortfolio, apiGetTeam, apiGetSwatches } from './services/api';
+import { getStoredUser, clearAuthSession, apiVerifySession, apiGetProducts, apiGetPortfolio, apiGetTeam, apiGetSwatches } from './services/api';
 
 const VALID_PAGES = ['home', 'products', 'portfolio', 'about', 'contact'];
 
@@ -204,6 +204,20 @@ export function App() {
       document.title = "Tunikabond Lider – Premium Fasad va Tom Yechimlari | O'zbekiston";
       if (robotsMeta) robotsMeta.setAttribute('content', 'index, follow');
     }
+  }, [isAdminOpen]);
+
+  useEffect(() => {
+    if (!isAdminOpen || !currentUser) return;
+    let active = true;
+    apiVerifySession().then((res) => {
+      if (!active) return;
+      if (!res.valid) {
+        setCurrentUser(null);
+      } else if (res.user) {
+        setCurrentUser(res.user);
+      }
+    });
+    return () => { active = false; };
   }, [isAdminOpen]);
 
   // Fetch dynamic products, portfolio, team members, and swatches resiliently

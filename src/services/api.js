@@ -144,6 +144,56 @@ export const apiHasAdmins = () => {
   return getStoredAdmins().length > 0;
 };
 
+const fetchAuthEndpoint = async (path, options = {}) => {
+  try {
+    const res = await apiFetch(path, options);
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      return { remote: false };
+    }
+    const data = await res.json().catch(() => ({}));
+    return { remote: true, ok: res.ok, status: res.status, data };
+  } catch {
+    return { remote: false };
+  }
+};
+
+export const apiGetAuthStatus = async () => {
+  const remote = await fetchAuthEndpoint('/api/auth?action=status');
+  if (remote.remote && remote.data) {
+    return {
+      remote: true,
+      needsSetup: Boolean(remote.data.needsSetup),
+      initialized: Boolean(remote.data.initialized),
+      error: remote.data.error || ''
+    };
+  }
+  return {
+    remote: false,
+    needsSetup: false,
+    initialized: apiHasAdmins()
+  };
+};
+
+export const apiVerifySession = async () => {
+  const token = getAuthToken();
+  if (!token) return { valid: false };
+
+  const remote = await fetchAuthEndpoint('/api/auth?action=me', {
+    headers: getHeaders()
+  });
+  if (remote.remote) {
+    if (remote.ok && remote.data?.authenticated && remote.data.user) {
+      safeStorage.set(USER_KEY, JSON.stringify(remote.data.user));
+      return { valid: true, user: remote.data.user };
+    }
+    clearAuthSession();
+    return { valid: false, needsSetup: Boolean(remote.data?.needsSetup) };
+  }
+
+  return { valid: Boolean(getStoredUser()), user: getStoredUser() };
+};
+
 // --- AUTH API ---
 export const apiLogin = async (username, password) => {
   const cleanUser = (username || '').trim();
@@ -154,28 +204,27 @@ export const apiLogin = async (username, password) => {
     return { success: false, error: "Login va parolni kiriting." };
   }
 
-  // 1. Try remote backend if reachable
-  try {
-    const res = await apiFetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: cleanUser, password: cleanPass })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.success) {
-        setAuthSession(data.token, data.user);
-        return { success: true, user: data.user };
-      }
-      if (data && data.error) {
-        return { success: false, error: data.error };
-      }
+  // 1. Centralized Vercel + Supabase Auth API
+  const remote = await fetchAuthEndpoint('/api/auth?action=login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: cleanUser, password: cleanPass })
+  });
+  if (remote.remote) {
+    const data = remote.data || {};
+    if (remote.ok && data.success && data.user) {
+      setAuthSession(data.token, data.user);
+      return { success: true, user: data.user };
     }
-  } catch (err) {
-    // Backend offline -> proceed to local check
+    return {
+      success: false,
+      needsSetup: Boolean(data.needsSetup),
+      isUninitialized: Boolean(data.isUninitialized),
+      error: data.error || "Login yoki maxfiy parol noto'g'ri."
+    };
   }
 
-  // 2. Client-side local check
+  // 2. Local offline dev fallback (when /api serverless is not running locally)
   const admins = getStoredAdmins();
   if (admins.length === 0) {
     return { 
@@ -220,6 +269,29 @@ export const apiRegister = async (username, password, fullName, role = 'Admin') 
     return { success: false, error: "Parol kamida 4 ta belgidan iborat bo'lishi kerak." };
   }
 
+  // 1. Centralized Vercel + Supabase Auth API
+  const remote = await fetchAuthEndpoint('/api/auth?action=register', {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ username: cleanUser, password: cleanPass, fullName: cleanName, role })
+  });
+  if (remote.remote) {
+    const data = remote.data || {};
+    if (remote.ok && data.success && data.user) {
+      if (data.token) {
+        setAuthSession(data.token, data.user);
+      }
+      notifyDataChanged();
+      return { success: true, user: data.user, token: data.token };
+    }
+    return {
+      success: false,
+      needsSetup: Boolean(data.needsSetup),
+      error: data.error || "Ro'yxatdan o'tishda xatolik yuz berdi."
+    };
+  }
+
+  // 2. Local offline dev fallback
   const existing = getStoredAdmins();
   const alreadyExists = existing.some(a => (a.username || '').toLowerCase() === cleanUser.toLowerCase());
   if (alreadyExists) {
@@ -238,21 +310,6 @@ export const apiRegister = async (username, password, fullName, role = 'Admin') 
   };
 
   try {
-    const res = await apiFetch('/api/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: cleanUser, password: cleanPass, fullName: cleanName, role: newAdmin.role })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.success) {
-        // remote success
-      }
-    }
-  } catch (err) {}
-
-  // Save to persistent storage
-  try {
     const filtered = existing.filter(a => (a.username || '').toLowerCase() !== cleanUser.toLowerCase());
     const updated = [...filtered, newAdmin];
     safeStorage.set(STORAGE_ADMINS_KEY, updated);
@@ -269,6 +326,23 @@ export const apiUpdateAdminPassword = async (username, currentPassword, newPassw
 
   if (!cleanNew || cleanNew.length < 4) {
     return { success: false, error: "Yangi parol kamida 4 ta belgidan iborat bo'lishi kerak." };
+  }
+
+  const remote = await fetchAuthEndpoint('/api/auth?action=password', {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ username: cleanUser, currentPassword: cleanCurr, newPassword: cleanNew })
+  });
+  if (remote.remote) {
+    const data = remote.data || {};
+    if (remote.ok && data.success) {
+      if (data.token && data.user) {
+        setAuthSession(data.token, data.user);
+      }
+      notifyDataChanged();
+      return { success: true };
+    }
+    return { success: false, error: data.error || "Parolni o'zgartirishda xatolik yuz berdi." };
   }
 
   const existing = getStoredAdmins();
@@ -293,19 +367,17 @@ export const apiUpdateAdminPassword = async (username, currentPassword, newPassw
 };
 
 export const apiGetAdmins = async () => {
-  let list = [];
-  try {
-    const res = await apiFetch('/api/auth/admins');
-    const ct = res.headers.get('content-type') || '';
-    if (res.ok && ct.includes('application/json')) {
-      const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) list = data;
+  const remote = await fetchAuthEndpoint('/api/auth?action=admins', {
+    headers: getHeaders()
+  });
+  if (remote.remote) {
+    if (remote.ok && Array.isArray(remote.data?.admins)) {
+      return remote.data.admins;
     }
-  } catch {}
-
-  if (list.length === 0) {
-    list = getStoredAdmins().map(({ password, ...rest }) => rest);
+    return [];
   }
+
+  const list = getStoredAdmins().map(({ password, ...rest }) => rest);
 
   // Always reflect active logged-in user so Adminlar ro'yxati never shows 0 while signed in
   const activeUser = getStoredUser();
@@ -316,7 +388,7 @@ export const apiGetAdmins = async () => {
         (activeUser.username && (a.username || '').toLowerCase() === activeUser.username.toLowerCase())
     );
     if (!exists) {
-      list = [
+      return [
         {
           id: activeUser.id || `admin-${activeUser.username || 'current'}`,
           username: activeUser.username || 'admin',
@@ -333,6 +405,20 @@ export const apiGetAdmins = async () => {
 };
 
 export const apiDeleteAdmin = async (adminId, currentUserId = null) => {
+  const remote = await fetchAuthEndpoint('/api/auth?action=delete', {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ id: adminId })
+  });
+  if (remote.remote) {
+    const data = remote.data || {};
+    if (remote.ok && data.success) {
+      notifyDataChanged();
+      return { success: true };
+    }
+    return { success: false, error: data.error || "Adminni o'chirishda xatolik yuz berdi" };
+  }
+
   try {
     const existing = getStoredAdmins();
     const target = existing.find(a => String(a.id) === String(adminId) || a.username === adminId);

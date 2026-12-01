@@ -1,18 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { 
   getStoredUser, clearAuthSession, apiLogin, apiRegister, 
-  apiHasAdmins, getStoredAdmins 
+  apiGetAuthStatus, apiVerifySession 
 } from '../../services/api';
 import { AdminDashboard } from './AdminDashboard';
 import { 
-  Lock, User, LogIn, ShieldAlert, Sparkles, Smartphone, Download, 
-  CheckCircle2, ArrowRight, Shield, Layers, HelpCircle, X, Eye, EyeOff, UserPlus, ArrowLeft
+  Lock, User, LogIn, ShieldAlert, Smartphone, Download, 
+  CheckCircle2, Shield, X, Eye, EyeOff, UserPlus, RefreshCw 
 } from 'lucide-react';
 
 export const AdminApp = () => {
   const [currentUser, setCurrentUser] = useState(() => getStoredUser());
-  const [hasAdmins, setHasAdmins] = useState(() => apiHasAdmins());
-  const [isRegisterMode, setIsRegisterMode] = useState(() => !apiHasAdmins());
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [hasAdmins, setHasAdmins] = useState(true);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [isRegisterMode, setIsRegisterMode] = useState(false);
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -29,7 +31,38 @@ export const AdminApp = () => {
   const [isInstalled, setIsInstalled] = useState(false);
   const [showIosGuide, setShowIosGuide] = useState(false);
 
+  const refreshAuthStatus = async () => {
+    setStatusLoading(true);
+    setError('');
+    try {
+      const st = await apiGetAuthStatus();
+      setNeedsSetup(Boolean(st.needsSetup));
+      setHasAdmins(Boolean(st.initialized));
+      setIsRegisterMode(!st.needsSetup && !st.initialized);
+    } finally {
+      setStatusLoading(false);
+    }
+  };
+
   useEffect(() => {
+    let active = true;
+    const init = async () => {
+      if (currentUser) {
+        const res = await apiVerifySession();
+        if (!active) return;
+        if (!res.valid) {
+          setCurrentUser(null);
+          await refreshAuthStatus();
+        } else {
+          if (res.user) setCurrentUser(res.user);
+          setStatusLoading(false);
+        }
+      } else {
+        await refreshAuthStatus();
+      }
+    };
+    init();
+
     // Check if running as standalone PWA
     if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
       setIsInstalled(true);
@@ -48,6 +81,7 @@ export const AdminApp = () => {
     });
 
     return () => {
+      active = false;
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
     };
   }, []);
@@ -90,6 +124,7 @@ export const AdminApp = () => {
       if (res.success) {
         setCurrentUser(res.user);
       } else {
+        if (res.needsSetup) setNeedsSetup(true);
         if (res.isUninitialized) {
           setIsRegisterMode(true);
           setHasAdmins(false);
@@ -104,6 +139,11 @@ export const AdminApp = () => {
 
   const handleRegister = async (e) => {
     if (e) e.preventDefault();
+    if (hasAdmins) {
+      setError("Tashqaridan ro'yxatdan o'tish yopiq.");
+      setIsRegisterMode(false);
+      return;
+    }
     setError('');
     setSuccess('');
 
@@ -133,15 +173,19 @@ export const AdminApp = () => {
       setLoading(false);
       if (res.success) {
         setHasAdmins(true);
-        // Automatically login with newly created credentials
+        setIsRegisterMode(false);
+        if (res.token && res.user) {
+          setCurrentUser(res.user);
+          return;
+        }
         const loginRes = await apiLogin(cleanUser, cleanPass);
         if (loginRes.success) {
           setCurrentUser(loginRes.user);
         } else {
-          setIsRegisterMode(false);
           setSuccess("Administrator muvaffaqiyatli yaratildi! Endi kirishingiz mumkin.");
         }
       } else {
+        if (res.needsSetup) setNeedsSetup(true);
         setError(res.error || "Administratorni ro'yxatdan o'tkazishda xatolik");
       }
     } catch (err) {
@@ -158,7 +202,7 @@ export const AdminApp = () => {
     setConfirmPassword('');
     setError('');
     setSuccess('');
-    setHasAdmins(apiHasAdmins());
+    refreshAuthStatus();
   };
 
   // If user is already authenticated -> Render the Full Responsive Admin Dashboard
@@ -238,34 +282,59 @@ export const AdminApp = () => {
             </p>
           </div>
 
-          {/* Error alert */}
-          {error && (
-            <div className="p-3.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-semibold mb-4 flex items-center gap-2 animate-shake">
-              <ShieldAlert className="w-4 h-4 shrink-0 text-red-400" />
-              <span>{error}</span>
+          {statusLoading ? (
+            <div className="py-10 text-center space-y-3">
+              <div className="w-8 h-8 border-2 border-brand-red border-t-transparent rounded-full animate-spin mx-auto"></div>
+              <p className="text-xs text-slate-400">Xavfsizlik holati tekshirilmoqda...</p>
             </div>
-          )}
-
-          {/* Success alert */}
-          {success && (
-            <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold mb-4 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-              <span>{success}</span>
-            </div>
-          )}
-
-          {/* Notice for First Time Setup */}
-          {!hasAdmins && isRegisterMode && (
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs mb-4 flex items-start gap-2 leading-relaxed">
-              <Shield className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <div>
-                <strong>Bosh Administratorni Belgilang:</strong> Panelga kirish uchun o'zingiz biladigan shaxsiy login va maxfiy parol kiriting.
+          ) : needsSetup ? (
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs space-y-3">
+              <div className="flex items-start gap-2.5">
+                <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-1 leading-relaxed">
+                  <p className="font-bold text-white text-sm">Supabase'da <code>admins</code> jadvali kerak</p>
+                  <p>Barcha qurilmalardan kirish uchun Supabase SQL Editor'da jadvalni yarating va qayta tekshiring.</p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={refreshAuthStatus}
+                className="w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer border border-amber-400/30"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Qayta tekshirish</span>
+              </button>
             </div>
-          )}
+          ) : (
+            <>
+              {/* Error alert */}
+              {error && (
+                <div className="p-3.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-semibold mb-4 flex items-center gap-2 animate-shake">
+                  <ShieldAlert className="w-4 h-4 shrink-0 text-red-400" />
+                  <span>{error}</span>
+                </div>
+              )}
 
-          {/* REGISTER FORM */}
-          {isRegisterMode ? (
+              {/* Success alert */}
+              {success && (
+                <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold mb-4 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                  <span>{success}</span>
+                </div>
+              )}
+
+              {/* Notice for First Time Setup */}
+              {!hasAdmins && isRegisterMode && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs mb-4 flex items-start gap-2 leading-relaxed">
+                  <Shield className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Bosh Administratorni Belgilang:</strong> Ushbu login va parol bilan istalgan telefon va brauzerdan kirishingiz mumkin.
+                  </div>
+                </div>
+              )}
+
+              {/* REGISTER FORM */}
+              {isRegisterMode && !hasAdmins ? (
             <form onSubmit={handleRegister} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
@@ -436,13 +505,17 @@ export const AdminApp = () => {
 
               {/* Secondary Options */}
               <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
-                <button
-                  type="button"
-                  onClick={() => { setIsRegisterMode(true); setError(''); }}
-                  className="hover:text-brand-red transition-colors cursor-pointer"
-                >
-                  Yangi admin yaratish
-                </button>
+                {!hasAdmins ? (
+                  <button
+                    type="button"
+                    onClick={() => { setIsRegisterMode(true); setError(''); }}
+                    className="hover:text-brand-red transition-colors cursor-pointer"
+                  >
+                    Bosh admin yaratish
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-slate-500">Himoyalangan kirish</span>
+                )}
 
                 <a
                   href="/"
@@ -452,6 +525,8 @@ export const AdminApp = () => {
                 </a>
               </div>
             </form>
+          )}
+            </>
           )}
 
         </div>

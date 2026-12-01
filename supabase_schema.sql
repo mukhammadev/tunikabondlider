@@ -91,6 +91,18 @@ CREATE TABLE IF NOT EXISTS public.swatches (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- 7. ADMINS (Tizim administratorlari - xeshlangan parol bilan)
+CREATE TABLE IF NOT EXISTS public.admins (
+  id TEXT PRIMARY KEY,
+  username TEXT UNIQUE NOT NULL,
+  full_name TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT 'Admin',
+  password_hash TEXT NOT NULL,
+  salt TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- ==============================================================
 -- ROW LEVEL SECURITY (RLS) - ENABLE FULL ACCESS FOR APP & ADMIN
 -- ==============================================================
@@ -100,6 +112,7 @@ ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.portfolio ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.team ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.swatches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admins ENABLE ROW LEVEL SECURITY;
 
 -- Clean legacy policies
 DROP POLICY IF EXISTS "Public leads access" ON public.leads;
@@ -127,6 +140,8 @@ DROP POLICY IF EXISTS "Public swatches access" ON public.swatches;
 DROP POLICY IF EXISTS "Anyone can read swatches" ON public.swatches;
 DROP POLICY IF EXISTS "Allow all for swatches" ON public.swatches;
 
+DROP POLICY IF EXISTS "Allow all for admins" ON public.admins;
+
 -- Grant full operational policies so Admin Panel can manage leads, reviews, and catalog:
 CREATE POLICY "Allow all for leads" ON public.leads FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow all for reviews" ON public.reviews FOR ALL USING (true) WITH CHECK (true);
@@ -134,3 +149,4 @@ CREATE POLICY "Allow all for products" ON public.products FOR ALL USING (true) W
 CREATE POLICY "Allow all for portfolio" ON public.portfolio FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow all for team" ON public.team FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow all for swatches" ON public.swatches FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Allow all for admins" ON public.admins FOR ALL USING (true) WITH CHECK (true);

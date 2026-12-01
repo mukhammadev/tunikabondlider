@@ -2366,13 +2366,15 @@ export const AdminDashboard = ({
                     <span>Parolni o'zgartirish</span>
                   </button>
 
-                  <button
-                    onClick={() => setAdminModalOpen(true)}
-                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-brand-red to-brand-redHover text-white text-xs sm:text-sm font-bold shadow-glow-red flex items-center gap-2 hover:scale-105 active:scale-95 transition-all cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Yangi admin qo'shish</span>
-                  </button>
+                  {/super/i.test(currentUser?.role || '') && (
+                    <button
+                      onClick={() => setAdminModalOpen(true)}
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-brand-red to-brand-redHover text-white text-xs sm:text-sm font-bold shadow-glow-red flex items-center gap-2 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Yangi admin qo'shish</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -2511,7 +2513,8 @@ export const AdminDashboard = ({
                       <span className="text-xs text-emerald-400 font-bold bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
                         Faol
                       </span>
-                      {a.username?.toLowerCase() !== (currentUser?.username || '').toLowerCase() && 
+                      {/super/i.test(currentUser?.role || '') &&
+                       a.username?.toLowerCase() !== (currentUser?.username || '').toLowerCase() && 
                        String(a.id) !== String(currentUser?.id) && (
                         <button
                           type="button"

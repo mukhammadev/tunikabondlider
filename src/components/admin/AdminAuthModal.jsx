@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
-import { apiLogin, apiRegister, apiHasAdmins } from '../../services/api';
+import React, { useState, useEffect } from 'react';
+import { apiLogin, apiRegister, apiGetAuthStatus } from '../../services/api';
 import { 
   X, Lock, User, UserPlus, LogIn, ShieldAlert, CheckCircle2, 
-  ArrowLeft, Eye, EyeOff, ShieldCheck, Sparkles 
+  ArrowLeft, Eye, EyeOff, ShieldCheck, RefreshCw 
 } from 'lucide-react';
 
 export const AdminAuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
-  const [hasAdmins, setHasAdmins] = useState(() => apiHasAdmins());
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [authInitialized, setAuthInitialized] = useState(true);
+  const [needsSetup, setNeedsSetup] = useState(false);
   const [isRegisterTab, setIsRegisterTab] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -15,6 +17,25 @@ export const AdminAuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+
+  const checkAuthStatus = async () => {
+    setStatusLoading(true);
+    setError('');
+    try {
+      const st = await apiGetAuthStatus();
+      setNeedsSetup(Boolean(st.needsSetup));
+      setAuthInitialized(Boolean(st.initialized));
+      setIsRegisterTab(!st.needsSetup && !st.initialized);
+    } finally {
+      setStatusLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      checkAuthStatus();
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -27,19 +48,24 @@ export const AdminAuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
     const cleanUser = (username || '').trim();
     const cleanPass = (password || '').trim();
 
-    if (isRegisterTab) {
-      const res = await apiRegister(cleanUser, cleanPass, fullName.trim(), hasAdmins ? 'Admin' : 'Super Admin');
+    if (isRegisterTab && !authInitialized) {
+      const res = await apiRegister(cleanUser, cleanPass, fullName.trim(), 'Super Admin');
       setLoading(false);
       if (res.success) {
-        setHasAdmins(true);
+        setAuthInitialized(true);
+        setIsRegisterTab(false);
+        if (res.token && res.user) {
+          onLoginSuccess(res.user);
+          return;
+        }
         const loginRes = await apiLogin(cleanUser, cleanPass);
         if (loginRes.success) {
           onLoginSuccess(loginRes.user);
         } else {
-          setSuccessMsg("Yangi admin muvaffaqiyatli ro'yxatdan o'tdi! Endi tizimga kirishingiz mumkin.");
-          setIsRegisterTab(false);
+          setSuccessMsg("Bosh administrator yaratildi! Endi tizimga kirishingiz mumkin.");
         }
       } else {
+        if (res.needsSetup) setNeedsSetup(true);
         setError(res.error || "Ro'yxatdan o'tishda xatolik yuz berdi");
       }
     } else {
@@ -48,6 +74,11 @@ export const AdminAuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
       if (res.success) {
         onLoginSuccess(res.user);
       } else {
+        if (res.needsSetup) setNeedsSetup(true);
+        if (res.isUninitialized) {
+          setAuthInitialized(false);
+          setIsRegisterTab(true);
+        }
         setError(res.error || "Login yoki parol noto'g'ri");
       }
     }
@@ -99,142 +130,153 @@ export const AdminAuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
             </p>
           </div>
 
-          {/* Tabs: Login / Register */}
-          <div className="flex bg-brand-dark/80 rounded-xl p-1 border border-white/10 mb-6 relative z-10">
-            <button
-              type="button"
-              onClick={() => { setIsRegisterTab(false); setError(''); }}
-              className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                !isRegisterTab 
-                  ? 'bg-brand-red text-white shadow-sm' 
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>Tizimga kirish</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => { setIsRegisterTab(true); setError(''); }}
-              className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                isRegisterTab 
-                  ? 'bg-brand-red text-white shadow-sm' 
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Yangi admin</span>
-            </button>
-          </div>
-
-          {/* Alerts */}
-          {error && (
-            <div className="p-3.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-medium mb-4 flex items-center gap-2.5 animate-fadeIn">
-              <ShieldAlert className="w-4 h-4 flex-shrink-0 text-red-400" />
-              <span>{error}</span>
+          {/* Mode Indicator / First-time Setup Notice */}
+          {statusLoading ? (
+            <div className="py-10 text-center space-y-3 relative z-10">
+              <div className="w-8 h-8 border-2 border-brand-red border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-xs text-slate-400 font-medium">Xavfsizlik holati tekshirilmoqda...</p>
             </div>
-          )}
-
-          {successMsg && (
-            <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-medium mb-4 flex items-center gap-2.5 animate-fadeIn">
-              <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-400" />
-              <span>{successMsg}</span>
-            </div>
-          )}
-
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-4 relative z-10">
-            
-            {isRegisterTab && (
-              <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                  Ism va familiya *
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    required
-                    placeholder="Masalan: Azizbek Rahimov"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-brand-dark/90 border border-white/15 text-white placeholder-slate-500 focus:outline-none focus:border-brand-red text-sm"
-                  />
-                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+          ) : needsSetup ? (
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs space-y-3 relative z-10">
+              <div className="flex items-start gap-2.5">
+                <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-1 leading-relaxed">
+                  <p className="font-bold text-white text-sm">Supabase'da <code className="text-amber-300">admins</code> jadvali kerak</p>
+                  <p>
+                    Barcha qurilmalardan yagona login-parol bilan kirish uchun Supabase SQL Editor'da <code className="text-amber-300">public.admins</code> jadvalini bir marta ishga tushiring.
+                  </p>
                 </div>
               </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                Login (Username) *
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  required
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck="false"
-                  placeholder="admin yoki login"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3 rounded-xl bg-brand-dark/90 border border-white/15 text-white placeholder-slate-500 focus:outline-none focus:border-brand-red text-sm font-semibold"
-                />
-                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
-              </div>
+              <button
+                type="button"
+                onClick={checkAuthStatus}
+                className="w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer border border-amber-400/30"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Qayta tekshirish</span>
+              </button>
             </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                Parol *
-              </label>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  required
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-11 py-3 rounded-xl bg-brand-dark/90 border border-white/15 text-white placeholder-slate-500 focus:outline-none focus:border-brand-red text-sm"
-                />
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-3.5 text-slate-400 hover:text-white transition-colors cursor-pointer"
-                  title={showPassword ? "Parolni yashirish" : "Parolni ko'rsatish"}
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            {/* Quick security notice */}
-            <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-400 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-brand-red shrink-0" />
-              <span>Faqat korxona xodimlari va administratorlar uchun mo'ljallangan.</span>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-red via-brand-red to-brand-redHover text-white font-extrabold text-sm shadow-glow-red hover:shadow-glow-red-lg flex items-center justify-center gap-2 hover:scale-[1.01] active:scale-[0.99] transition-all disabled:opacity-50 mt-4 cursor-pointer"
-            >
-              {loading ? (
-                <span>Tekshirilmoqda...</span>
-              ) : isRegisterTab ? (
-                <>
-                  <span>Admin sifatida ro'yxatdan o'tish</span>
-                  <UserPlus className="w-4 h-4" />
-                </>
-              ) : (
-                <>
-                  <span>Boshqaruv paneliga kirish</span>
-                  <LogIn className="w-4 h-4" />
-                </>
+          ) : (
+            <>
+              {!authInitialized && (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs mb-4 flex items-start gap-2.5 leading-relaxed relative z-10">
+                  <UserPlus className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Bosh Administrator Yaratish:</strong> Ushbu login va parol bilan istalgan telefon va brauzerdan kirishingiz mumkin. Keyin tashqaridan ro'yxatdan o'tish yopiladi.
+                  </div>
+                </div>
               )}
-            </button>
-          </form>
+
+              {/* Alerts */}
+              {error && (
+                <div className="p-3.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-medium mb-4 flex items-center gap-2.5 animate-fadeIn relative z-10">
+                  <ShieldAlert className="w-4 h-4 flex-shrink-0 text-red-400" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {successMsg && (
+                <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-medium mb-4 flex items-center gap-2.5 animate-fadeIn relative z-10">
+                  <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-400" />
+                  <span>{successMsg}</span>
+                </div>
+              )}
+
+              {/* Form */}
+              <form onSubmit={handleSubmit} className="space-y-4 relative z-10">
+                
+                {isRegisterTab && !authInitialized && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+                      Ism va familiya *
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        required
+                        placeholder="Masalan: Azizbek Rahimov"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-brand-dark/90 border border-white/15 text-white placeholder-slate-500 focus:outline-none focus:border-brand-red text-sm"
+                      />
+                      <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+                    Login (Username) *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      required
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck="false"
+                      placeholder="admin yoki login"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="w-full pl-10 pr-4 py-3 rounded-xl bg-brand-dark/90 border border-white/15 text-white placeholder-slate-500 focus:outline-none focus:border-brand-red text-sm font-semibold"
+                    />
+                    <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+                    Parol *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full pl-10 pr-11 py-3 rounded-xl bg-brand-dark/90 border border-white/15 text-white placeholder-slate-500 focus:outline-none focus:border-brand-red text-sm"
+                    />
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3.5 top-3.5 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                      title={showPassword ? "Parolni yashirish" : "Parolni ko'rsatish"}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick security notice */}
+                <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-400 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-brand-red shrink-0" />
+                  <span>Faqat korxona administratorlari uchun himoyalangan kirish.</span>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-red via-brand-red to-brand-redHover text-white font-extrabold text-sm shadow-glow-red hover:shadow-glow-red-lg flex items-center justify-center gap-2 hover:scale-[1.01] active:scale-[0.99] transition-all disabled:opacity-50 mt-4 cursor-pointer"
+                >
+                  {loading ? (
+                    <span>Tekshirilmoqda...</span>
+                  ) : isRegisterTab && !authInitialized ? (
+                    <>
+                      <span>Bosh adminni saqlash va kirish</span>
+                      <UserPlus className="w-4 h-4" />
+                    </>
+                  ) : (
+                    <>
+                      <span>Boshqaruv paneliga kirish</span>
+                      <LogIn className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </form>
+            </>
+          )}
 
         </div>
       </div>
