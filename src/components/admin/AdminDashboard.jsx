@@ -7,7 +7,8 @@ import {
   apiGetAdmins, apiRegister, apiDeleteAdmin, apiUpdateAdminPassword, apiUploadFile, IMAGE_FILE_ACCEPT,
   apiGetSwatches, apiCreateSwatch, apiUpdateSwatch, apiDeleteSwatch,
   apiGetReviews, apiAddReview, apiDeleteReview,
-  apiExportAllData, apiImportData
+  apiExportAllData, apiImportData,
+  apiGetBotWebhookStatus, apiSyncBotWebhook
 } from '../../services/api';
 import {
   getTelegramConfig,
@@ -241,6 +242,8 @@ export const AdminDashboard = ({
   const [telegramSuccess, setTelegramSuccess] = useState(false);
   const [telegramTesting, setTelegramTesting] = useState(false);
   const [testResults, setTestResults] = useState({});
+  const [botWebhookStatus, setBotWebhookStatus] = useState(null);
+  const [botWebhookLoading, setBotWebhookLoading] = useState(false);
   const [newRecipientModalOpen, setNewRecipientModalOpen] = useState(false);
   const [newRecipientForm, setNewRecipientForm] = useState({
     id: '',
@@ -293,6 +296,26 @@ export const AdminDashboard = ({
     const res = await testTelegramRecipient(telegramConfig.botToken, chatId);
     setTestResults(prev => ({ ...prev, [chatId]: res }));
   };
+
+  const handleLoadBotWebhookStatus = async () => {
+    setBotWebhookLoading(true);
+    const res = await apiGetBotWebhookStatus();
+    setBotWebhookStatus(res);
+    setBotWebhookLoading(false);
+  };
+
+  const handleSyncBotWebhook = async () => {
+    setBotWebhookLoading(true);
+    const res = await apiSyncBotWebhook();
+    setBotWebhookStatus(res);
+    setBotWebhookLoading(false);
+  };
+
+  useEffect(() => {
+    if (activeTab === 'telegram') {
+      handleLoadBotWebhookStatus();
+    }
+  }, [activeTab]);
 
   const handleToggleRecipient = (index) => {
     const nextRecipients = [...telegramConfig.recipients];
@@ -2628,6 +2651,61 @@ export const AdminDashboard = ({
                     >
                       {telegramSuccess ? <Check className="w-4 h-4 text-white" /> : <Save className="w-4 h-4 text-white" />}
                       <span>{telegramSuccess ? "Saqlandi!" : "Saqlash"}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Bot Webhook Diagnostics & 1-Click Sync */}
+              <div className="glass-panel p-5 rounded-2xl border border-white/10">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-sm font-bold text-white">Telegram Webhook Holati (/start javoblari)</h3>
+                      {botWebhookStatus?.tokenValid && botWebhookStatus?.matchesExpected && !botWebhookStatus?.lastErrorMessage && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                          Ulangan (tunikabond.uz)
+                        </span>
+                      )}
+                      {botWebhookStatus && (!botWebhookStatus.tokenValid || !botWebhookStatus.matchesExpected || botWebhookStatus.lastErrorMessage) && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                          {botWebhookStatus.tokenValid ? "Webhook qayta ulanishi kerak" : "Token xatosi"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-slate-300 mt-1.5 space-y-1">
+                      {botWebhookLoading && !botWebhookStatus && <span>Tekshirilmoqda...</span>}
+                      {botWebhookStatus?.error && <p className="text-red-400">Xato: {botWebhookStatus.error}</p>}
+                      {botWebhookStatus?.telegramError && <p className="text-red-400">Telegram xatosi: {botWebhookStatus.telegramError}</p>}
+                      {botWebhookStatus?.tokenValid && (
+                        <>
+                          <p>Faol bot: <strong className="text-white">@{botWebhookStatus.botUsername}</strong> ({botWebhookStatus.botName})</p>
+                          <p className="font-mono text-[11px] text-slate-400 break-all">
+                            Hozirgi webhook: <span className="text-slate-200">{botWebhookStatus.webhookUrl || "(ulanmagan)"}</span>
+                          </p>
+                          {botWebhookStatus.lastErrorMessage && (
+                            <p className="text-amber-300">Oxirgi Telegram xatosi: {botWebhookStatus.lastErrorMessage}</p>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleLoadBotWebhookStatus}
+                      disabled={botWebhookLoading}
+                      className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold border border-white/15 disabled:opacity-50"
+                    >
+                      Tekshirish
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSyncBotWebhook}
+                      disabled={botWebhookLoading}
+                      className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-md disabled:opacity-50"
+                    >
+                      {botWebhookLoading ? "Ulanmoqda..." : "Webhookni ulash"}
                     </button>
                   </div>
                 </div>

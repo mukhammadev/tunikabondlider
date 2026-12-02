@@ -10,28 +10,129 @@
  * 4. Leads are synchronized with Admin Panel.
  */
 
-import { createClient } from '@supabase/supabase-js';
+import { getSupabase, setSecurityCorsHeaders, resolveSessionAdmin } from './_auth.js';
 
-const SUPABASE_URL = 'https://iimajjknpugrmndnidte.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlpbWFqamtucHVncm1uZG5pZHRlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyMTc1NDUsImV4cCI6MjEwNjc5MzU0NX0.oXpDF5pSqGfBUg20V93tzzGwsVliJcm9w4ymuuyoyTQ';
 const SITE_URL = 'https://tunikabond.uz';
+const WEBHOOK_URL = `${SITE_URL}/api/bot`;
+
+const callTelegram = async (botToken, method, body = null) => {
+  const options = body
+    ? {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }
+    : { method: 'GET' };
+  const resp = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, options);
+  const data = await resp.json().catch(() => ({}));
+  return { ok: resp.ok && Boolean(data?.ok), status: resp.status, data };
+};
+
+const fetchBotWebhookSnapshot = async (botToken) => {
+  if (!botToken) {
+    return {
+      ok: true,
+      tokenConfigured: false,
+      tokenValid: false,
+      expectedWebhookUrl: WEBHOOK_URL,
+      telegramError: "Vercelda TELEGRAM_BOT_TOKEN sozlanmagan",
+    };
+  }
+  const [meRes, whRes] = await Promise.all([
+    callTelegram(botToken, 'getMe'),
+    callTelegram(botToken, 'getWebhookInfo'),
+  ]);
+  if (!meRes.ok) {
+    return {
+      ok: true,
+      tokenConfigured: true,
+      tokenValid: false,
+      expectedWebhookUrl: WEBHOOK_URL,
+      telegramError: meRes.data?.description || `HTTP ${meRes.status}`,
+    };
+  }
+  const wh = whRes.data?.result || {};
+  const currentUrl = wh.url || '';
+  return {
+    ok: true,
+    tokenConfigured: true,
+    tokenValid: true,
+    botId: meRes.data?.result?.id || null,
+    botUsername: meRes.data?.result?.username || '',
+    botName: meRes.data?.result?.first_name || '',
+    expectedWebhookUrl: WEBHOOK_URL,
+    webhookUrl: currentUrl,
+    matchesExpected: currentUrl === WEBHOOK_URL,
+    pendingUpdateCount: Number(wh.pending_update_count || 0),
+    lastErrorMessage: wh.last_error_message || '',
+    lastErrorDate: wh.last_error_date ? new Date(wh.last_error_date * 1000).toISOString() : null,
+  };
+};
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  setSecurityCorsHeaders(res, 'GET, POST, OPTIONS');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
-  // Health check / GET
+  const BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  const CHANNEL_ID = process.env.TELEGRAM_CHANNEL_ID || "-1004415750690";
+  const action = String(req.query?.action || '').trim();
+
+  // Admin-only diagnostic & repair endpoints
+  if (action === 'webhook-info' && req.method === 'GET') {
+    const session = await resolveSessionAdmin(getSupabase(), req);
+    if (!session.ok) {
+      return res.status(session.status).json({ success: false, error: session.error });
+    }
+    try {
+      const snapshot = await fetchBotWebhookSnapshot(BOT_TOKEN);
+      return res.status(200).json(snapshot);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+
+  if (action === 'set-webhook' && req.method === 'POST') {
+    const session = await resolveSessionAdmin(getSupabase(), req);
+    if (!session.ok) {
+      return res.status(session.status).json({ success: false, error: session.error });
+    }
+    if (!BOT_TOKEN) {
+      return res.status(400).json({ ok: false, error: "Vercelda TELEGRAM_BOT_TOKEN topilmadi" });
+    }
+    try {
+      const setRes = await callTelegram(BOT_TOKEN, 'setWebhook', {
+        url: WEBHOOK_URL,
+        allowed_updates: ['message'],
+        drop_pending_updates: false,
+      });
+      if (!setRes.ok) {
+        return res.status(400).json({
+          ok: false,
+          error: setRes.data?.description || `setWebhook xatosi (${setRes.status})`,
+        });
+      }
+      // Best-effort sync of bot menu button to open Mini App on tunikabond.uz
+      await callTelegram(BOT_TOKEN, 'setChatMenuButton', {
+        menu_button: {
+          type: 'web_app',
+          text: '🚀 Ilovani ochish',
+          web_app: { url: SITE_URL },
+        },
+      }).catch(() => {});
+      const snapshot = await fetchBotWebhookSnapshot(BOT_TOKEN);
+      return res.status(200).json(snapshot);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+
+  // Public health check / GET
   if (req.method === 'GET') {
     return res.status(200).json({ status: "ok", bot: "@tunikabondlider_rasmiy_bot" });
   }
-
-  const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-  const CHANNEL_ID = process.env.TELEGRAM_CHANNEL_ID || "-1004415750690";
 
   const update = req.body || {};
   const message = update.message;
@@ -45,8 +146,12 @@ export default async function handler(req, res) {
   const firstName = message.from?.first_name || 'Hurmatli mijoz';
   const username = message.from?.username ? `@${message.from.username}` : '';
 
-  // Helper: send message to Telegram
+  // Helper: send message to Telegram with explicit error logging
   const sendMessage = async (targetChatId, msgText, markup = null) => {
+    if (!BOT_TOKEN) {
+      console.error('Telegram bot error: TELEGRAM_BOT_TOKEN is missing');
+      return { ok: false, error: 'Missing TELEGRAM_BOT_TOKEN' };
+    }
     try {
       const payload = {
         chat_id: targetChatId,
@@ -56,20 +161,21 @@ export default async function handler(req, res) {
       if (markup) {
         payload.reply_markup = markup;
       }
-      await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
+      const tgRes = await callTelegram(BOT_TOKEN, 'sendMessage', payload);
+      if (!tgRes.ok) {
+        console.error('Telegram sendMessage failed:', tgRes.status, tgRes.data);
+      }
+      return tgRes;
     } catch (e) {
       console.warn("sendMessage error:", e);
+      return { ok: false, error: e.message };
     }
   };
 
   // Helper: sync lead directly to Supabase and Admin Panel
   const syncLeadToAdminPanel = async (leadRecord) => {
     try {
-      const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      const supabase = getSupabase();
       await supabase.from('leads').upsert({
         id: String(leadRecord.id),
         name: leadRecord.name || '',
@@ -101,7 +207,7 @@ export default async function handler(req, res) {
       `Assalomu alaykum, <b>${escapeHtml(firstName)}</b>! 🏢✨\n\n` +
       `<b>TUNIKABOND LIDER</b> rasmiy botiga xush kelibsiz!\n\n` +
       `Biz fasad va tom yopish sohasida yuqori sifatli xizmatlarni taqdim etamiz:\n` +
-      `🔹 <b>Tunikabond & Alyukabond</b> fasad panellari\n` +
+      `🔹 <b>Tunikabond &amp; Alyukabond</b> fasad panellari\n` +
       `🔹 <b>Karnizlar, Naves va Profnastil</b> o‘rnatish\n` +
       `🔹 <b>Katta ranglar palitrasi</b> va individual hisob-kitob\n\n` +
       `📱 <b>Ariza qoldirish va narxlarni hisoblash:</b>\n` +

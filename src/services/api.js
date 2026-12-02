@@ -1869,3 +1869,23 @@ export const apiImportData = async (jsonData) => {
   }
 };
 
+const requestBotWebhook = async (action, method) => {
+  try {
+    const resp = await apiFetch(`/api/bot?action=${encodeURIComponent(action)}`, {
+      method,
+      headers: getHeaders()
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      return { ok: false, error: data.error || `HTTP ${resp.status}` };
+    }
+    return data;
+  } catch (err) {
+    return { ok: false, error: err.message || "Tarmoq xatosi" };
+  }
+};
+
+export const apiGetBotWebhookStatus = () => requestBotWebhook('webhook-info', 'GET');
+export const apiSyncBotWebhook = () => requestBotWebhook('set-webhook', 'POST');
+
+
